@@ -1,0 +1,501 @@
+"use strict";
+
+/**
+ * Orquestador del análisis: recorrido recursivo, paralelismo controlado,
+ * progreso en tiempo real, pausa, reanudación y cancelación.
+ * Todas las operaciones son de SOLO LECTURA.
+ */
+
+const fs = require("fs");
+const fsp = fs.promises;
+const path = require("path");
+const os = require("os");
+const crypto = require("crypto");
+
+const { identify } = require("../signatures/index.cjs");
+const { hashFile } = require("../hashing/hash.cjs");
+const { AttributeProvider } = require("../filesystem/attributes.cjs");
+const { extractMetadata } = require("../metadata/index.cjs");
+const { validateStructure } = require("../scanner/validate.cjs");
+const { classifyOrigin, buildIdentification, extensionOf } = require("../scanner/classify.cjs");
+const { resolveOptions, APP_VERSION, ENGINE_VERSION } = require("../config.cjs");
+
+const HEADER_BYTES = 512;
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function systemInfo() {
+  return {
+    platform: process.platform,
+    release: os.release(),
+    arch: process.arch,
+    hostname: os.hostname(),
+    cpus: os.cpus().length,
+    totalMemory: os.totalmem(),
+    node: process.versions.node,
+    electron: process.versions.electron || null,
+  };
+}
+
+class Orchestrator {
+  /**
+   * @param {import('../database/db.cjs').Database} db
+   * @param {(event:string, payload:any)=>void} emit
+   */
+  constructor(db, emit) {
+    this.db = db;
+    this.emit = emit || (() => {});
+    this.state = "INACTIVO"; // INACTIVO|EJECUTANDO|PAUSADO|CANCELADO|FINALIZADO
+    this.analysisId = null;
+    this.cancelRequested = false;
+    this.pauseRequested = false;
+    this._resumeWaiters = [];
+    this.attrs = new AttributeProvider();
+    this.stats = this._emptyStats();
+    this.options = resolveOptions({});
+    this.currentPath = "";
+    this._buffer = [];
+    this._errBuffer = [];
+    this._lastTick = 0;
+  }
+
+  _emptyStats() {
+    return {
+      directories: 0,
+      filesSeen: 0,
+      filesAnalyzed: 0,
+      images: 0,
+      videos: 0,
+      audio: 0,
+      others: 0,
+      mismatch: 0,
+      noExtension: 0,
+      hidden: 0,
+      caches: 0,
+      thumbnails: 0,
+      duplicates: 0,
+      errors: 0,
+      bytes: 0,
+      startedAt: null,
+      finishedAt: null,
+    };
+  }
+
+  /* ------------------------- control ------------------------- */
+
+  pause() {
+    if (this.state !== "EJECUTANDO") return this.status();
+    this.pauseRequested = true;
+    return this.status();
+  }
+
+  resume() {
+    if (this.state !== "PAUSADO") return this.status();
+    this.pauseRequested = false;
+    this.state = "EJECUTANDO";
+    this._log("REANUDADO", "El analista ha reanudado el análisis.");
+    const waiters = this._resumeWaiters;
+    this._resumeWaiters = [];
+    waiters.forEach((w) => w());
+    this._tick(true);
+    return this.status();
+  }
+
+  cancel() {
+    if (this.state !== "EJECUTANDO" && this.state !== "PAUSADO") return this.status();
+    this.cancelRequested = true;
+    this.pauseRequested = false;
+    const waiters = this._resumeWaiters;
+    this._resumeWaiters = [];
+    waiters.forEach((w) => w());
+    return this.status();
+  }
+
+  status() {
+    return {
+      state: this.state,
+      analysisId: this.analysisId,
+      stats: this.stats,
+      currentPath: this.currentPath,
+      options: this.options,
+    };
+  }
+
+  async _gate() {
+    if (this.pauseRequested && !this.cancelRequested) {
+      if (this.state !== "PAUSADO") {
+        this.state = "PAUSADO";
+        this._log("PAUSADO", "El analista ha pausado el análisis.");
+        this._tick(true);
+      }
+      await new Promise((r) => this._resumeWaiters.push(r));
+    }
+  }
+
+  _tick(force) {
+    const t = Date.now();
+    if (!force && t - this._lastTick < 250) return;
+    this._lastTick = t;
+    this.emit("progress", this.status());
+  }
+
+  _log(event, detail) {
+    try {
+      if (this.analysisId) this.db.log(this.analysisId, event, detail);
+    } catch {
+      /* noop */
+    }
+  }
+
+  /* ------------------------- ejecución ------------------------- */
+
+  /**
+   * @param {{caseRef?:string,evidenceRef?:string,analyst?:string,notes?:string,
+   *          locations:{path:string,kind?:string}[], options?:object}} params
+   */
+  async start(params) {
+    if (this.state === "EJECUTANDO" || this.state === "PAUSADO") throw new Error("Ya hay un análisis en curso.");
+    const options = resolveOptions(params.options);
+    const analysisId = crypto.randomUUID();
+
+    this.db.run(
+      `INSERT INTO cases (case_ref, evidence_ref, analyst, notes, created_at) VALUES (?,?,?,?,?)`,
+      params.caseRef || "", params.evidenceRef || "", params.analyst || "", params.notes || "", nowIso()
+    );
+    const caseRow = this.db.get(`SELECT id FROM cases ORDER BY id DESC LIMIT 1`);
+
+    this.db.run(
+      `INSERT INTO analyses (id,case_id,started_at,state,mode,options_json,app_version,engine_version,system_json,stats_json)
+       VALUES (?,?,?,?,?,?,?,?,?,?)`,
+      analysisId, caseRow.id, nowIso(), "EJECUTANDO", options.mode, JSON.stringify(options),
+      APP_VERSION, ENGINE_VERSION, JSON.stringify(systemInfo()), JSON.stringify(this._emptyStats())
+    );
+    for (const loc of params.locations) {
+      this.db.run(`INSERT INTO locations (analysis_id,path,kind) VALUES (?,?,?)`, analysisId, loc.path, loc.kind || "CARPETA");
+    }
+    for (const ex of options.exclusions || []) {
+      this.db.run(`INSERT INTO exclusions (analysis_id,path) VALUES (?,?)`, analysisId, ex);
+    }
+
+    this.analysisId = analysisId;
+    this.options = options;
+    this.stats = this._emptyStats();
+    this.stats.startedAt = nowIso();
+    this.cancelRequested = false;
+    this.pauseRequested = false;
+    this.state = "EJECUTANDO";
+    this._log("INICIO", `Modo ${options.mode}. Ubicaciones: ${params.locations.map((l) => l.path).join(" | ")}`);
+    this._tick(true);
+
+    this._run(params.locations.map((l) => l.path), options, new Set()).catch((e) => {
+      this._log("ERROR", e.message);
+      this.state = "FINALIZADO";
+      this._tick(true);
+    });
+
+    return { analysisId };
+  }
+
+  /** Reanuda un análisis interrumpido saltando los archivos ya registrados. */
+  async resumeAnalysis(analysisId) {
+    if (this.state === "EJECUTANDO" || this.state === "PAUSADO") throw new Error("Ya hay un análisis en curso.");
+    const row = this.db.get(`SELECT * FROM analyses WHERE id = ?`, analysisId);
+    if (!row) throw new Error("Análisis no encontrado.");
+    const options = resolveOptions(JSON.parse(row.options_json || "{}"));
+    const locations = this.db.all(`SELECT path FROM locations WHERE analysis_id = ?`, analysisId).map((r) => r.path);
+    const done = new Set(this.db.all(`SELECT path FROM files WHERE analysis_id = ?`, analysisId).map((r) => r.path));
+
+    this.analysisId = analysisId;
+    this.options = options;
+    this.stats = { ...this._emptyStats(), ...JSON.parse(row.stats_json || "{}") };
+    this.cancelRequested = false;
+    this.pauseRequested = false;
+    this.state = "EJECUTANDO";
+    this.db.run(`UPDATE analyses SET state = ? WHERE id = ?`, "EJECUTANDO", analysisId);
+    this._log("REANUDACION", `Se reanuda el análisis. Archivos ya registrados: ${done.size}.`);
+    this._tick(true);
+
+    this._run(locations, options, done).catch((e) => {
+      this._log("ERROR", e.message);
+      this.state = "FINALIZADO";
+      this._tick(true);
+    });
+    return { analysisId };
+  }
+
+  async _run(roots, options, alreadyDone) {
+    const concurrency = options.threads && options.threads > 0 ? options.threads : Math.max(2, Math.min(8, os.cpus().length));
+    const queue = [];
+    let queueDone = false;
+    let active = 0;
+
+    const excluded = (p) => (options.exclusions || []).some((ex) => ex && p.toLowerCase().startsWith(String(ex).toLowerCase()));
+
+    const walk = async (dir) => {
+      if (this.cancelRequested) return;
+      await this._gate();
+      let entries;
+      try {
+        entries = await fsp.readdir(dir, { withFileTypes: true });
+      } catch (e) {
+        this._pushError(dir, "ACCESO_DENEGADO", e.message);
+        return;
+      }
+      this.stats.directories++;
+      for (const ent of entries) {
+        if (this.cancelRequested) return;
+        const full = path.join(dir, ent.name);
+        if (excluded(full)) continue;
+        if (ent.isSymbolicLink()) continue;
+        if (ent.isDirectory()) {
+          await walk(full);
+        } else if (ent.isFile()) {
+          this.stats.filesSeen++;
+          if (alreadyDone.has(full)) continue;
+          queue.push(full);
+          while (queue.length > 5000 && !this.cancelRequested) await new Promise((r) => setTimeout(r, 20));
+        }
+      }
+    };
+
+    const worker = async () => {
+      active++;
+      while (!this.cancelRequested) {
+        await this._gate();
+        const file = queue.shift();
+        if (file === undefined) {
+          if (queueDone) break;
+          await new Promise((r) => setTimeout(r, 25));
+          continue;
+        }
+        await this._processFile(file, options);
+      }
+      active--;
+    };
+
+    const walker = (async () => {
+      for (const root of roots) {
+        if (this.cancelRequested) break;
+        try {
+          const st = await fsp.stat(root);
+          if (st.isDirectory()) await walk(root);
+          else {
+            this.stats.filesSeen++;
+            if (!alreadyDone.has(root)) queue.push(root);
+          }
+        } catch (e) {
+          this._pushError(root, "UBICACION_NO_DISPONIBLE", e.message);
+        }
+      }
+      queueDone = true;
+    })();
+
+    const workers = Array.from({ length: concurrency }, () => worker());
+    await walker;
+    await Promise.all(workers);
+
+    this._flush(true);
+    if (options.duplicates) this._computeDuplicates();
+
+    this.stats.finishedAt = nowIso();
+    const finalState = this.cancelRequested ? "CANCELADO" : "FINALIZADO";
+    this.state = finalState;
+    const integrity = crypto
+      .createHash("sha256")
+      .update(this.analysisId + JSON.stringify(this.stats) + JSON.stringify(options))
+      .digest("hex");
+    this.db.run(
+      `UPDATE analyses SET finished_at=?, state=?, stats_json=?, integrity_hash=? WHERE id=?`,
+      this.stats.finishedAt, finalState, JSON.stringify(this.stats), integrity, this.analysisId
+    );
+    this._log(finalState, `Archivos analizados: ${this.stats.filesAnalyzed}. Errores: ${this.stats.errors}.`);
+    this.attrs.dispose();
+    this._tick(true);
+    this.emit("finished", this.status());
+  }
+
+  _pushError(p, type, message) {
+    this.stats.errors++;
+    this._errBuffer.push({ analysisId: this.analysisId, path: p, type, message, at: nowIso() });
+    if (this._errBuffer.length >= 100) this._flush();
+  }
+
+  _flush(force) {
+    if (this._buffer.length >= 200 || (force && this._buffer.length)) {
+      const rows = this._buffer;
+      this._buffer = [];
+      try {
+        this.db.insertFilesBatch(rows);
+      } catch (e) {
+        this._errBuffer.push({ analysisId: this.analysisId, path: "(base de datos)", type: "BD", message: e.message, at: nowIso() });
+      }
+    }
+    if (this._errBuffer.length >= 100 || (force && this._errBuffer.length)) {
+      const rows = this._errBuffer;
+      this._errBuffer = [];
+      try {
+        this.db.insertErrorsBatch(rows);
+      } catch {
+        /* noop */
+      }
+    }
+  }
+
+  async _processFile(filePath, options) {
+    this.currentPath = filePath;
+    let st;
+    try {
+      st = await fsp.stat(filePath);
+    } catch (e) {
+      this._pushError(filePath, "SIN_ACCESO", e.message);
+      this._tick();
+      return;
+    }
+
+    let header = Buffer.alloc(0);
+    try {
+      const fd = await fsp.open(filePath, "r");
+      const buf = Buffer.alloc(Math.min(HEADER_BYTES, st.size || HEADER_BYTES));
+      const r = await fd.read(buf, 0, buf.length, 0);
+      header = buf.slice(0, r.bytesRead);
+      await fd.close();
+    } catch (e) {
+      this._pushError(filePath, "LECTURA_CABECERA", e.message);
+      this._tick();
+      return;
+    }
+
+    const detected = options.signatures ? identify(header) : null;
+    const ext = extensionOf(filePath);
+    const ident = buildIdentification(filePath, detected, ext);
+    const kind = detected ? detected.kind : null;
+
+    const wantImage = options.images && kind === "image";
+    const wantVideo = options.videos && kind === "video";
+    const relevant =
+      wantImage || wantVideo || kind === "audio" ||
+      (options.mismatch && ident.mismatch) ||
+      (options.noExtension && !ext && !!detected);
+
+    if (!relevant) {
+      this._tick();
+      return;
+    }
+
+    const originInfo = classifyOrigin(filePath);
+    if (!options.caches && (originInfo.origin === "CACHE" || originInfo.origin === "ARTEFACTO")) {
+      this._tick();
+      return;
+    }
+    if (!options.thumbnails && originInfo.origin === "MINIATURA") {
+      this._tick();
+      return;
+    }
+
+    let attributes = null;
+    if (options.hidden) {
+      try {
+        attributes = await this.attrs.fileAttributes(filePath);
+      } catch {
+        attributes = null;
+      }
+    }
+
+    let validation = { state: "NO_VALIDABLE", detail: "Validación estructural desactivada." };
+    if (options.mode === "COMPLETO") validation = await validateStructure(filePath, detected, st.size);
+
+    let meta = null;
+    if (options.metadata && detected) {
+      try {
+        meta = await extractMetadata(filePath, detected, st.size);
+      } catch (e) {
+        this._pushError(filePath, "METADATOS", e.message);
+      }
+    }
+
+    const algos = [];
+    if (options.sha256) algos.push("sha256");
+    if (options.sha1) algos.push("sha1");
+    if (options.md5) algos.push("md5");
+    let hashes = {};
+    const sizeLimit = options.maxFileHashSize || 0;
+    if (algos.length && (!sizeLimit || st.size <= sizeLimit)) {
+      try {
+        hashes = await hashFile(filePath, algos);
+      } catch (e) {
+        this._pushError(filePath, "HASH", e.message);
+      }
+    }
+
+    const row = {
+      analysisId: this.analysisId,
+      path: filePath,
+      directory: path.dirname(filePath),
+      name: path.basename(filePath),
+      extension: ext,
+      size: st.size,
+      declaredType: ext ? "." + ext : "(sin extensión)",
+      detectedFormat: detected ? detected.format : "DESCONOCIDO",
+      detectedKind: kind || "desconocido",
+      mime: detected ? detected.mime : null,
+      container: detected ? detected.container || null : null,
+      signatureHex: detected ? detected.signatureHex : header.slice(0, 8).toString("hex"),
+      signatureOffset: detected ? detected.offset : 0,
+      validation: validation.state,
+      validationDetail: validation.detail,
+      reason: ident.reason + " " + originInfo.detail,
+      mismatch: ident.mismatch,
+      noExtension: ident.noExtension,
+      hidden: attributes ? attributes.hidden : null,
+      system: attributes ? attributes.system : null,
+      readOnly: attributes ? attributes.readOnly : null,
+      archive: attributes ? attributes.archive : null,
+      attrsAvailable: !!attributes,
+      ctime: st.birthtime ? st.birthtime.toISOString() : null,
+      mtime: st.mtime ? st.mtime.toISOString() : null,
+      atime: st.atime ? st.atime.toISOString() : null,
+      sha256: hashes.sha256 || null,
+      sha1: hashes.sha1 || null,
+      md5: hashes.md5 || null,
+      hashedAt: hashes.computedAt || null,
+      origin: originInfo.origin,
+      width: meta && meta.width ? meta.width : null,
+      height: meta && meta.height ? meta.height : null,
+      duration: meta && meta.duration ? meta.duration : null,
+      metadataJson: meta ? JSON.stringify(meta) : null,
+      scannedAt: nowIso(),
+    };
+
+    this._buffer.push(row);
+    this.stats.filesAnalyzed++;
+    this.stats.bytes += st.size;
+    if (kind === "image") this.stats.images++;
+    else if (kind === "video") this.stats.videos++;
+    else if (kind === "audio") this.stats.audio++;
+    else this.stats.others++;
+    if (row.mismatch) this.stats.mismatch++;
+    if (row.noExtension) this.stats.noExtension++;
+    if (row.hidden) this.stats.hidden++;
+    if (row.origin === "CACHE" || row.origin === "ARTEFACTO") this.stats.caches++;
+    if (row.origin === "MINIATURA") this.stats.thumbnails++;
+
+    this._flush();
+    this._tick();
+  }
+
+  _computeDuplicates() {
+    try {
+      const rows = this.db.all(
+        `SELECT sha256, COUNT(*) c FROM files WHERE analysis_id = ? AND sha256 IS NOT NULL GROUP BY sha256 HAVING c > 1`,
+        this.analysisId
+      );
+      this.stats.duplicates = rows.reduce((a, r) => a + r.c, 0);
+    } catch {
+      /* noop */
+    }
+  }
+}
+
+module.exports = { Orchestrator, systemInfo };
