@@ -238,7 +238,7 @@ function demoBridge(): Bridge {
       s.mismatch += Math.random() < 0.2 ? 1 : 0;
       s.hidden += Math.random() < 0.15 ? 1 : 0;
       s.bytes += add * 220000;
-      status.currentPath = all[Math.min(s.filesAnalyzed, all.length - 1)].path;
+      status.currentPath = all[Math.min(s.filesAnalyzed, all.length - 1)]?.path ?? "";
       if (s.filesAnalyzed >= all.length) {
         status.state = "FINALIZADO";
         s.finishedAt = new Date().toISOString();
