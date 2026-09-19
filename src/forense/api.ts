@@ -178,7 +178,7 @@ const VALIDATIONS = ["VALIDO", "PARCIALMENTE_VALIDO", "POSIBLEMENTE_CORRUPTO", "
 function demoRows(n: number): FileRow[] {
   const out: FileRow[] = [];
   for (let i = 1; i <= n; i++) {
-    const f = FORMATS[i % FORMATS.length];
+    const f = FORMATS[i % FORMATS.length]!;
     const kind = ["MP4", "AVI", "MOV", "MKV"].includes(f) ? "video" : "image";
     const mismatch = i % 11 === 0;
     const noExt = i % 17 === 0;
@@ -191,11 +191,11 @@ function demoRows(n: number): FileRow[] {
       detected_format: f,
       detected_kind: kind,
       mime: kind === "image" ? "image/" + f.toLowerCase() : "video/" + f.toLowerCase(),
-      validation: VALIDATIONS[i % VALIDATIONS.length],
+      validation: VALIDATIONS[i % VALIDATIONS.length]!,
       mismatch: mismatch ? 1 : 0,
       no_extension: noExt ? 1 : 0,
       hidden: i % 9 === 0 ? 1 : 0,
-      origin: ORIGINS[i % ORIGINS.length],
+      origin: ORIGINS[i % ORIGINS.length]!,
       mtime: new Date(Date.now() - i * 86400000).toISOString(),
       ctime: new Date(Date.now() - i * 96400000).toISOString(),
       width: kind === "image" ? 1920 : 1280,
