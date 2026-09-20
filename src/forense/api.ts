@@ -112,10 +112,10 @@ export type Query = {
   onlyMismatch?: boolean;
   onlyNoExtension?: boolean;
   onlyHidden?: boolean;
-  minSize?: number;
-  maxSize?: number;
-  from?: string;
-  to?: string;
+  minSize?: number | undefined;
+  maxSize?: number | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
   text?: string;
   sort?: string;
   desc?: boolean;
