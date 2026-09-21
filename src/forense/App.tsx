@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Activity, AlertTriangle, ArrowLeft, Ban, Database, FileSearch, Filter, FolderSearch, Gauge,
+  Activity, AlertTriangle, ArrowLeft, Ban, Database, Download, FileSearch, Filter, FolderSearch, Gauge,
   HardDrive, History as HistoryIcon, Home, Image as ImageIcon, Info, Pause, Play, RefreshCw,
   Search, Settings as SettingsIcon, ShieldCheck, Video,
 } from "lucide-react";
+import appPortable from "@/assets/app-portable.zip.asset.json";
 import {
   api, isDesktop, DEFAULT_OPTIONS, NOT_IMPLEMENTED, formatBytes, formatDate,
   type FileRow, type HistoryRow, type Options, type Query, type Status,
 } from "./api";
+
 
 type View = "inicio" | "nuevo" | "progreso" | "galeria" | "historial" | "configuracion" | "ayuda";
 
