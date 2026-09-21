@@ -224,11 +224,29 @@ ipcMain.handle("config:set", (_e, value) => {
 async function printPdf(html, outFile) {
   const tmp = path.join(dataDir(), "_informe_tmp.html");
   await fsp.writeFile(tmp, html, "utf8");
-  const w = new BrowserWindow({ show: false, webPreferences: { javascript: false, contextIsolation: true } });
+  const w = new BrowserWindow({
+    show: false,
+    backgroundColor: "#ffffff",
+    webPreferences: { javascript: false, contextIsolation: true, sandbox: true },
+  });
   try {
     await w.loadFile(tmp);
-    const pdf = await w.webContents.printToPDF({ printBackground: true, landscape: true, margins: { marginType: "default" } });
-    await fsp.writeFile(outFile, pdf);
+    await w.webContents.executeJavaScript("document.fonts ? document.fonts.ready.then(() => true) : true");
+    const pdf = await w.webContents.printToPDF({
+      printBackground: true,
+      landscape: false,
+      pageSize: "A4",
+      preferCSSPageSize: true,
+      displayHeaderFooter: false,
+      margins: { top: 0, bottom: 0, left: 0, right: 0 },
+    });
+    const handle = await fsp.open(outFile, "w");
+    try {
+      await handle.writeFile(pdf);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
   } finally {
     w.destroy();
     fsp.unlink(tmp).catch(() => {});
