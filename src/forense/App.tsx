@@ -169,12 +169,24 @@ export default function App() {
               {activeAnalysis ? ` · Análisis ${activeAnalysis.slice(0, 8)}` : ""}
             </p>
           </div>
-          {!desktop && (
-            <div className="flex items-center gap-2 rounded-md border border-chart-4 bg-chart-4/15 px-3 py-1.5 text-xs">
-              <AlertTriangle className="h-4 w-4" />
-              Previsualización con datos ficticios. El análisis real se ejecuta en la aplicación de escritorio.
-            </div>
-          )}
+          <div className="flex items-center gap-3">
+            {!desktop && (
+              <div className="flex items-center gap-2 rounded-md border border-chart-4 bg-chart-4/15 px-3 py-1.5 text-xs">
+                <AlertTriangle className="h-4 w-4" />
+                Previsualización con datos ficticios. El análisis real se ejecuta en la aplicación de escritorio.
+              </div>
+            )}
+            <a
+              href={appPortable.url}
+              download={appPortable.original_filename}
+              title={`Última versión publicada · ${formatBytes(appPortable.size)}`}
+              className="inline-flex shrink-0 items-center gap-2 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              <Download className="h-4 w-4" />
+              Descargar aplicación (Windows x64)
+            </a>
+          </div>
+
         </header>
 
         <div className="p-6">
