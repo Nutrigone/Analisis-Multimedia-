@@ -123,6 +123,61 @@ function countBy(files, key) {
   return [...values.entries()].sort((a, b) => b[1] - a[1]);
 }
 
+const PALETTE = ["#173a59", "#137c78", "#c65345", "#4a7fa5", "#7a9e3f", "#d08c2f", "#6b4f8a", "#2f8f9d", "#9c5a3c", "#5d6b7a"];
+
+/** Gráfica de anillo en SVG estático (sin scripts) para el informe impreso. */
+function donutSvg(entries, total) {
+  const size = 150;
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = 52;
+  const width = 26;
+  if (!total || !entries.length) return "";
+  let angle = -Math.PI / 2;
+  const arcs = entries
+    .map(([, count], index) => {
+      const sweep = (count / total) * Math.PI * 2;
+      const color = PALETTE[index % PALETTE.length];
+      if (entries.length === 1 || sweep >= Math.PI * 2 - 0.0001) {
+        return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
+      }
+      const a0 = angle;
+      const a1 = angle + sweep;
+      angle = a1;
+      const x0 = cx + r * Math.cos(a0);
+      const y0 = cy + r * Math.sin(a0);
+      const x1 = cx + r * Math.cos(a1);
+      const y1 = cy + r * Math.sin(a1);
+      const large = sweep > Math.PI ? 1 : 0;
+      return `<path d="M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
+    })
+    .join("");
+  return `<svg class="donut" viewBox="0 0 ${size} ${size}" width="150" height="150" xmlns="http://www.w3.org/2000/svg">${arcs}
+    <text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="19" font-weight="700" fill="#173a59">${total.toLocaleString("es-ES")}</text>
+    <text x="${cx}" y="${cy + 12}" text-anchor="middle" font-size="8" fill="#5e6c78">ARCHIVOS</text></svg>`;
+}
+
+function legendHtml(entries, total) {
+  return entries
+    .map(([label, count], index) => {
+      const pct = total ? ((count / total) * 100).toFixed(1) : "0.0";
+      return `<div class="legend-row"><span class="swatch" style="background:${PALETTE[index % PALETTE.length]}"></span><span class="legend-label">${esc(label)}</span><strong>${count.toLocaleString("es-ES")}</strong><span class="legend-pct">${pct} %</span></div>`;
+    })
+    .join("");
+}
+
+function barsHtml(entries, total) {
+  const max = entries.reduce((m, [, c]) => Math.max(m, c), 0) || 1;
+  return entries
+    .map(([label, count], index) => {
+      const pct = total ? ((count / total) * 100).toFixed(1) : "0.0";
+      return `<div class="chart-row"><span class="label">${esc(label)}</span><span class="bar" style="width:${Math.max(2, Math.round((count / max) * 42))}mm;background:${PALETTE[index % PALETTE.length]}"></span><strong>${count.toLocaleString("es-ES")}</strong><span class="legend-pct">${pct} %</span></div>`;
+    })
+    .join("");
+}
+
+const KIND_LABELS = { image: "Imágenes", video: "Vídeos", audio: "Audio", desconocido: "No determinado" };
+
 function buildHtml(data) {
   const { analysis, caseRow, locations, exclusions, files, errors, logs } = data;
   const stats = parseJson(analysis.stats_json);
