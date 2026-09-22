@@ -231,7 +231,6 @@ async function printPdf(html, outFile) {
   });
   try {
     await w.loadFile(tmp);
-    await w.webContents.executeJavaScript("document.fonts ? document.fonts.ready.then(() => true) : true");
     const pdf = await w.webContents.printToPDF({
       printBackground: true,
       landscape: false,
