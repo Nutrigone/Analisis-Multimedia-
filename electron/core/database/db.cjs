@@ -80,7 +80,10 @@ CREATE TABLE IF NOT EXISTS files (
   origin TEXT,
   width INTEGER, height INTEGER, duration REAL,
   metadata_json TEXT,
-  scanned_at TEXT
+  scanned_at TEXT,
+  ads_count INTEGER DEFAULT 0,
+  ads_bytes INTEGER DEFAULT 0,
+  ads_checked INTEGER DEFAULT 0
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_files_unique ON files(analysis_id, path);
@@ -90,6 +93,23 @@ CREATE INDEX IF NOT EXISTS idx_files_ext ON files(extension);
 CREATE INDEX IF NOT EXISTS idx_files_kind ON files(analysis_id, detected_kind);
 CREATE INDEX IF NOT EXISTS idx_files_mtime ON files(mtime);
 CREATE INDEX IF NOT EXISTS idx_files_origin ON files(origin);
+
+/* Flujos alternativos de datos (ADS) observados en NTFS. */
+CREATE TABLE IF NOT EXISTS ads_streams (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  analysis_id TEXT NOT NULL,
+  file_path TEXT NOT NULL,
+  stream_name TEXT NOT NULL,
+  size INTEGER,
+  detected_format TEXT,
+  detected_kind TEXT,
+  mime TEXT,
+  signature_hex TEXT,
+  sha256 TEXT,
+  observed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ads_analysis ON ads_streams(analysis_id);
+CREATE INDEX IF NOT EXISTS idx_ads_path ON ads_streams(analysis_id, file_path);
 
 CREATE TABLE IF NOT EXISTS errors (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -124,14 +144,35 @@ class Database {
     this.file = file;
     this.db = new sqlite.DatabaseSync(file);
     this.db.exec(SCHEMA);
+    this._migrate();
     this._insertFile = this.db.prepare(`
       INSERT OR REPLACE INTO files (analysis_id,path,directory,name,extension,size,declared_type,detected_format,
         detected_kind,mime,container,signature_hex,signature_offset,validation,validation_detail,reason,mismatch,
         no_extension,hidden,system,read_only,archive,attrs_available,ctime,mtime,atime,sha256,sha1,md5,hashed_at,
-        origin,width,height,duration,metadata_json,scanned_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+        origin,width,height,duration,metadata_json,scanned_at,ads_count,ads_bytes,ads_checked)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
     this._insertError = this.db.prepare(`INSERT INTO errors (analysis_id,path,type,message,at) VALUES (?,?,?,?,?)`);
     this._insertLog = this.db.prepare(`INSERT INTO logs (analysis_id,at,event,detail) VALUES (?,?,?,?)`);
+    this._insertAds = this.db.prepare(`
+      INSERT INTO ads_streams (analysis_id,file_path,stream_name,size,detected_format,detected_kind,mime,signature_hex,sha256,observed_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?)`);
+  }
+
+  /** Añade columnas nuevas a bases de datos creadas por versiones anteriores. */
+  _migrate() {
+    try {
+      const cols = new Set(this.db.prepare(`PRAGMA table_info(files)`).all().map((c) => c.name));
+      const add = [
+        ["ads_count", "INTEGER DEFAULT 0"],
+        ["ads_bytes", "INTEGER DEFAULT 0"],
+        ["ads_checked", "INTEGER DEFAULT 0"],
+      ];
+      for (const [name, decl] of add) {
+        if (!cols.has(name)) this.db.exec(`ALTER TABLE files ADD COLUMN ${name} ${decl}`);
+      }
+    } catch {
+      /* noop */
+    }
   }
 
   exec(sql) {
@@ -177,11 +218,26 @@ class Database {
           r.archive === null ? null : r.archive ? 1 : 0,
           r.attrsAvailable ? 1 : 0,
           r.ctime, r.mtime, r.atime, r.sha256, r.sha1, r.md5, r.hashedAt, r.origin,
-          r.width ?? null, r.height ?? null, r.duration ?? null, r.metadataJson, r.scannedAt
+          r.width ?? null, r.height ?? null, r.duration ?? null, r.metadataJson, r.scannedAt,
+          r.adsCount ?? 0, r.adsBytes ?? 0, r.adsChecked ? 1 : 0
         );
       }
     });
   }
+
+  insertAdsBatch(rows) {
+    if (!rows.length) return;
+    this.transaction(() => {
+      for (const r of rows) {
+        this._insertAds.run(
+          r.analysisId, r.filePath, r.streamName, r.size ?? 0,
+          r.detectedFormat ?? null, r.detectedKind ?? null, r.mime ?? null,
+          r.signatureHex ?? null, r.sha256 ?? null, r.observedAt
+        );
+      }
+    });
+  }
+
 
   insertErrorsBatch(rows) {
     if (!rows.length) return;

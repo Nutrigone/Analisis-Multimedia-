@@ -19,7 +19,7 @@ const DEFAULT_OPTIONS = {
   duplicates: true,
   caches: true,
   thumbnails: true,
-  ads: false, // NO IMPLEMENTADO en el MVP
+  ads: true, // Flujos alternativos de datos (NTFS / Windows)
   readOnly: true,
   offline: true,
   logs: true,
@@ -39,7 +39,6 @@ const QUICK_OPTIONS = {
 
 /** Funciones declaradas pero NO implementadas en esta versión. */
 const NOT_IMPLEMENTED = [
-  "ALTERNATE DATA STREAMS (ADS)",
   "HASHES PERCEPTUALES / SIMILITUD VISUAL",
   "RECUPERACIÓN DE ESPACIO NO ASIGNADO",
   "COMPARACIÓN ENTRE ANÁLISIS",
@@ -52,7 +51,7 @@ function resolveOptions(opts) {
   if (merged.mode === "RAPIDO") Object.assign(merged, QUICK_OPTIONS);
   merged.offline = true;
   merged.readOnly = true;
-  merged.ads = false;
+  merged.ads = !!merged.ads;
   return merged;
 }
 
