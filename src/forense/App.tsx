@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Activity, AlertTriangle, ArrowLeft, Ban, Database, Download, FileSearch, Filter, FolderSearch, Gauge,
-  HardDrive, History as HistoryIcon, Home, Image as ImageIcon, Info, Pause, Play, RefreshCw,
-  Search, Settings as SettingsIcon, ShieldCheck, Video,
+  Activity, AlertTriangle, ArrowLeft, Ban, Database, Download, ExternalLink, FileSearch, Filter, FolderOpen,
+  FolderSearch, Gauge, HardDrive, History as HistoryIcon, Home, Image as ImageIcon, Info, Pause, PieChart, Play,
+  RefreshCw, Search, Settings as SettingsIcon, ShieldCheck, Video,
 } from "lucide-react";
 import appPortable from "@/assets/app-portable.zip.asset.json";
 import {
@@ -11,12 +11,13 @@ import {
 } from "./api";
 
 
-type View = "inicio" | "nuevo" | "progreso" | "galeria" | "historial" | "configuracion" | "ayuda";
+type View = "inicio" | "nuevo" | "progreso" | "graficas" | "galeria" | "historial" | "configuracion" | "ayuda";
 
 const NAV: { id: View; label: string; icon: typeof Home }[] = [
   { id: "inicio", label: "Menú principal", icon: Home },
   { id: "nuevo", label: "Nuevo análisis", icon: FolderSearch },
   { id: "progreso", label: "Progreso", icon: Activity },
+  { id: "graficas", label: "Gráficas por tipo", icon: PieChart },
   { id: "galeria", label: "Galería y resultados", icon: ImageIcon },
   { id: "historial", label: "Historial", icon: HistoryIcon },
   { id: "configuracion", label: "Configuración", icon: SettingsIcon },
@@ -199,6 +200,7 @@ export default function App() {
             />
           )}
           {view === "progreso" && <Progress status={status} setStatus={setStatus} go={setView} />}
+          {view === "graficas" && <Charts analysisId={activeAnalysis} />}
           {view === "galeria" && <Gallery analysisId={activeAnalysis} />}
           {view === "historial" && <HistoryView onOpen={(id) => { setActiveAnalysis(id); setView("galeria"); }} setStatus={setStatus} go={setView} />}
           {view === "configuracion" && <SettingsView options={options} setOptions={setOptions} info={info} />}
@@ -311,6 +313,23 @@ function NewAnalysis({
           title="Ubicaciones a analizar"
           actions={<Btn variant="ghost" onClick={add}><FolderSearch className="h-4 w-4" /> Añadir carpeta</Btn>}
         >
+          <div className="mb-4 rounded-md border border-border bg-muted/30 p-3">
+            <Field label="Búsqueda por palabra clave (opcional)">
+              <div className="flex items-center gap-2">
+                <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <input
+                  className={inputCls}
+                  value={options.keyword}
+                  onChange={(e) => set("keyword", e.target.value)}
+                  placeholder="Ejemplo: vacaciones, IMG_, 2024 (separe varias con comas)"
+                />
+              </div>
+            </Field>
+            <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+              Si se deja en blanco se examina todo el contenido de las ubicaciones. Si se indican palabras, solo se
+              examinan los archivos cuya ruta completa o nombre contenga alguna de ellas (sin distinguir mayúsculas).
+            </p>
+          </div>
           <div className="mb-3 flex flex-wrap gap-2">
             {drives.map((d) => (
               <Btn key={d.path} variant="ghost" onClick={() => setLocations((l) => Array.from(new Set([...l, d.path])))}>
@@ -426,6 +445,7 @@ function Progress({ status, setStatus, go }: { status: Status | null; setStatus:
             {running && <Btn variant="ghost" onClick={() => bridge.pause().then(setStatus)}><Pause className="h-4 w-4" /> Pausar</Btn>}
             {paused && <Btn onClick={() => bridge.resume().then(setStatus)}><Play className="h-4 w-4" /> Reanudar</Btn>}
             {(running || paused) && <Btn variant="danger" onClick={() => bridge.cancel().then(setStatus)}><Ban className="h-4 w-4" /> Cancelar</Btn>}
+            <Btn variant="ghost" onClick={() => go("graficas")}><PieChart className="h-4 w-4" /> Ver gráficas</Btn>
             <Btn variant="ghost" onClick={() => go("galeria")}><ImageIcon className="h-4 w-4" /> Ver resultados</Btn>
           </>
         }
@@ -865,6 +885,200 @@ function Help({ info }: { info: any }) {
           NO DISPONIBLES y nunca se estiman. <Gauge className="inline h-3 w-3" />
         </p>
       </Panel>
+    </div>
+  );
+}
+
+/* ------------------------------- GRÁFICAS -------------------------------- */
+
+const CHART_COLORS = ["#173a59", "#137c78", "#c65345", "#4a7fa5", "#7a9e3f", "#d08c2f", "#6b4f8a", "#2f8f9d", "#9c5a3c", "#5d6b7a"];
+
+const KIND_LABEL: Record<string, string> = { image: "Imágenes", video: "Vídeos", audio: "Audio" };
+
+type Slice = { key: string; label: string; count: number; bytes: number };
+
+function Donut({ slices, total, onSelect }: { slices: Slice[]; total: number; onSelect: (s: Slice) => void }) {
+  const size = 220;
+  const c = size / 2;
+  const r = 78;
+  const w = 38;
+  let angle = -Math.PI / 2;
+  return (
+    <svg viewBox={`0 0 ${size} ${size}`} className="h-56 w-56 shrink-0" role="img" aria-label="Distribución por tipo">
+      {slices.map((s, i) => {
+        const sweep = total ? (s.count / total) * Math.PI * 2 : 0;
+        const color = CHART_COLORS[i % CHART_COLORS.length];
+        const a0 = angle;
+        const a1 = angle + sweep;
+        angle = a1;
+        const common = {
+          stroke: color, strokeWidth: w, fill: "none",
+          className: "cursor-pointer transition-opacity hover:opacity-70",
+          onClick: () => onSelect(s),
+        };
+        if (slices.length === 1 || sweep >= Math.PI * 2 - 0.0001) return <circle key={s.key} cx={c} cy={c} r={r} {...common} />;
+        const x0 = c + r * Math.cos(a0), y0 = c + r * Math.sin(a0);
+        const x1 = c + r * Math.cos(a1), y1 = c + r * Math.sin(a1);
+        return (
+          <path key={s.key} d={`M ${x0} ${y0} A ${r} ${r} 0 ${sweep > Math.PI ? 1 : 0} 1 ${x1} ${y1}`} {...common}>
+            <title>{`${s.label}: ${s.count}`}</title>
+          </path>
+        );
+      })}
+      <text x={c} y={c - 2} textAnchor="middle" className="fill-foreground text-[22px] font-bold">{total.toLocaleString("es-ES")}</text>
+      <text x={c} y={c + 16} textAnchor="middle" className="fill-muted-foreground text-[10px]">ARCHIVOS</text>
+    </svg>
+  );
+}
+
+function Legend({ slices, total, onSelect }: { slices: Slice[]; total: number; onSelect: (s: Slice) => void }) {
+  return (
+    <div className="min-w-0 flex-1 space-y-1">
+      {slices.map((s, i) => (
+        <button
+          key={s.key}
+          onClick={() => onSelect(s)}
+          className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-muted"
+        >
+          <span className="h-3 w-3 shrink-0 rounded-sm" style={{ background: CHART_COLORS[i % CHART_COLORS.length] }} />
+          <span className="min-w-0 flex-1 truncate font-medium">{s.label}</span>
+          <span className="tabular-nums">{s.count.toLocaleString("es-ES")}</span>
+          <span className="w-14 text-right text-muted-foreground tabular-nums">
+            {total ? ((s.count / total) * 100).toFixed(1) : "0.0"} %
+          </span>
+          <span className="w-20 text-right text-muted-foreground tabular-nums">{formatBytes(s.bytes)}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Charts({ analysisId }: { analysisId: string | null }) {
+  const [summary, setSummary] = useState<any>(null);
+  const [sel, setSel] = useState<{ type: "kind" | "format"; slice: Slice } | null>(null);
+  const [rows, setRows] = useState<FileRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [detail, setDetail] = useState<number | null>(null);
+  const [aviso, setAviso] = useState("");
+
+  useEffect(() => {
+    if (!analysisId) return;
+    api().summary(analysisId).then(setSummary).catch(() => setSummary(null));
+  }, [analysisId]);
+
+  useEffect(() => {
+    if (!analysisId || !sel) return;
+    setLoading(true);
+    const q: Query = { analysisId, limit: 500, sort: "size", desc: true };
+    if (sel.type === "kind") q.kind = sel.slice.key;
+    else q.format = sel.slice.key;
+    api()
+      .queryFiles(q)
+      .then((r) => { setRows(r.rows); setTotal(r.total); })
+      .finally(() => setLoading(false));
+  }, [analysisId, sel]);
+
+  if (!analysisId) {
+    return <Panel title="Gráficas por tipo de archivo"><p className="text-sm text-muted-foreground">Ejecute o seleccione un análisis para ver la distribución de los archivos registrados.</p></Panel>;
+  }
+  if (!summary) return <Panel title="Gráficas por tipo de archivo"><p className="text-sm text-muted-foreground">Cargando datos del análisis…</p></Panel>;
+
+  const byFormat: Slice[] = (summary.byFormat || []).map((r: any) => ({
+    key: r.f || "NO DETERMINADO", label: r.f || "NO DETERMINADO", count: Number(r.c) || 0, bytes: Number(r.s) || 0,
+  }));
+  const kindMap = new Map<string, Slice>();
+  for (const r of summary.byFormat || []) {
+    const key = r.k || "desconocido";
+    const cur = kindMap.get(key) || { key, label: KIND_LABEL[key] || "No determinado", count: 0, bytes: 0 };
+    cur.count += Number(r.c) || 0;
+    cur.bytes += Number(r.s) || 0;
+    kindMap.set(key, cur);
+  }
+  const byKind = [...kindMap.values()].sort((a, b) => b.count - a.count);
+  const totalFiles = byKind.reduce((s, x) => s + x.count, 0);
+
+  const abrir = async (p: string) => {
+    const r = await api().openPath(p);
+    setAviso(r.ok ? "" : r.message || "No fue posible abrir el archivo.");
+  };
+  const ubicar = async (p: string) => {
+    const ok = await api().revealPath(p);
+    setAviso(ok ? "" : "La apertura de la ubicación solo está disponible en la aplicación de escritorio.");
+  };
+
+  return (
+    <div className="space-y-4">
+      <Panel title="Distribución por tipo de archivo" actions={<span className="text-xs text-muted-foreground">Pulse sobre un sector para ver los archivos</span>}>
+        {totalFiles ? (
+          <div className="flex flex-wrap items-center gap-6">
+            <Donut slices={byKind} total={totalFiles} onSelect={(s) => setSel({ type: "kind", slice: s })} />
+            <Legend slices={byKind} total={totalFiles} onSelect={(s) => setSel({ type: "kind", slice: s })} />
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">El análisis no registró archivos multimedia.</p>
+        )}
+      </Panel>
+
+      <Panel title="Formatos detectados">
+        {byFormat.length ? (
+          <div className="flex flex-wrap items-center gap-6">
+            <Donut slices={byFormat} total={totalFiles} onSelect={(s) => setSel({ type: "format", slice: s })} />
+            <Legend slices={byFormat} total={totalFiles} onSelect={(s) => setSel({ type: "format", slice: s })} />
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Sin formatos registrados.</p>
+        )}
+      </Panel>
+
+      {sel && (
+        <Panel
+          title={`Archivos de tipo ${sel.slice.label}`}
+          actions={<Btn variant="ghost" onClick={() => setSel(null)}><ArrowLeft className="h-4 w-4" /> Cerrar</Btn>}
+        >
+          {aviso && <p className="mb-2 rounded border border-border bg-muted px-3 py-2 text-xs">{aviso}</p>}
+          <p className="mb-3 text-xs text-muted-foreground">
+            {loading ? "Consultando…" : `${total.toLocaleString("es-ES")} archivos registrados · se muestran ${rows.length.toLocaleString("es-ES")}`}
+          </p>
+          <div className="max-h-[520px] overflow-auto rounded-md border border-border">
+            <table className="w-full text-left text-xs">
+              <thead className="sticky top-0 bg-muted">
+                <tr>
+                  <th className="p-2">Nombre</th>
+                  <th className="p-2">Ubicación</th>
+                  <th className="p-2">Formato</th>
+                  <th className="p-2">Tamaño</th>
+                  <th className="p-2">Modificación</th>
+                  <th className="p-2">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id} className="border-t border-border align-top">
+                    <td className="max-w-[180px] truncate p-2 font-medium" title={r.name}>{r.name || "(sin nombre)"}</td>
+                    <td className="max-w-[340px] break-all p-2 font-mono text-[11px]" title={r.path}>{r.path}</td>
+                    <td className="p-2">{r.detected_format}</td>
+                    <td className="p-2 tabular-nums">{formatBytes(r.size)}</td>
+                    <td className="p-2">{formatDate(r.mtime)}</td>
+                    <td className="p-2">
+                      <div className="flex flex-wrap gap-1">
+                        <Btn variant="ghost" onClick={() => abrir(r.path)}><ExternalLink className="h-3 w-3" /> Abrir</Btn>
+                        <Btn variant="ghost" onClick={() => ubicar(r.path)}><FolderOpen className="h-3 w-3" /> Ubicación</Btn>
+                        <Btn variant="ghost" onClick={() => setDetail(r.id)}><FileSearch className="h-3 w-3" /> Detalle</Btn>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {!rows.length && !loading && (
+                  <tr><td colSpan={6} className="p-4 text-center text-muted-foreground">Sin archivos para este tipo.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
+
+      {detail !== null && <Detail id={detail} onClose={() => setDetail(null)} />}
     </div>
   );
 }

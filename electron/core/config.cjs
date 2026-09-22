@@ -27,6 +27,7 @@ const DEFAULT_OPTIONS = {
   threads: 0, // 0 = automático
   maxFileHashSize: 0, // 0 = sin límite
   exclusions: [],
+  keyword: "", // vacío = sin filtro por palabra clave
 };
 
 const QUICK_OPTIONS = {

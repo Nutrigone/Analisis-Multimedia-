@@ -187,7 +187,11 @@ class Orchestrator {
     this.cancelRequested = false;
     this.pauseRequested = false;
     this.state = "EJECUTANDO";
-    this._log("INICIO", `Modo ${options.mode}. Ubicaciones: ${params.locations.map((l) => l.path).join(" | ")}`);
+    this._log(
+      "INICIO",
+      `Modo ${options.mode}. Ubicaciones: ${params.locations.map((l) => l.path).join(" | ")}. ` +
+        `Palabra clave: ${options.keyword ? String(options.keyword) : "(sin filtro; se examina todo)"}`
+    );
     this._tick(true);
 
     this._run(params.locations.map((l) => l.path), options, new Set()).catch((e) => {
@@ -236,6 +240,13 @@ class Orchestrator {
 
     const excluded = (p) => (options.exclusions || []).some((ex) => ex && p.toLowerCase().startsWith(String(ex).toLowerCase()));
 
+    // Filtro por palabra clave sobre la ruta completa. Vacío = se examina todo.
+    const keywords = String(options.keyword || "")
+      .split(/[,;\n]+/)
+      .map((k) => k.trim().toLowerCase())
+      .filter(Boolean);
+    const matchesKeyword = (p) => !keywords.length || keywords.some((k) => p.toLowerCase().includes(k));
+
     const walk = async (dir) => {
       if (this.cancelRequested) return;
       await this._gate();
@@ -255,6 +266,7 @@ class Orchestrator {
         if (ent.isDirectory()) {
           await walk(full);
         } else if (ent.isFile()) {
+          if (!matchesKeyword(full)) continue;
           this.stats.filesSeen++;
           if (alreadyDone.has(full)) {
             this.stats.filesProcessed++;
@@ -292,7 +304,7 @@ class Orchestrator {
         try {
           const st = await fsp.stat(root);
           if (st.isDirectory()) await walk(root);
-          else {
+          else if (matchesKeyword(root)) {
             this.stats.filesSeen++;
             if (alreadyDone.has(root)) this.stats.filesProcessed++;
             else queue.push(root);

@@ -61,6 +61,7 @@ function valueText(value) {
 }
 
 function optionText(key, value) {
+  if (key === "keyword") return value ? String(value) : "Sin filtro (se examinó todo el contenido)";
   if (key === "threads" && Number(value) === 0) return "Automático";
   if (key === "maxFileHashSize" && Number(value) === 0) return "Sin límite";
   return valueText(value);
@@ -96,6 +97,7 @@ const OPTION_LABELS = {
   duplicates: "Detección de duplicados", caches: "Cachés", thumbnails: "Miniaturas", ads: "ADS",
   readOnly: "Solo lectura", offline: "Sin conexión", logs: "Registro técnico", audit: "Auditoría",
   threads: "Procesos concurrentes", maxFileHashSize: "Límite de tamaño para hash", exclusions: "Exclusiones",
+  keyword: "Palabra clave de búsqueda",
 };
 
 const META_LABELS = {
@@ -123,6 +125,61 @@ function countBy(files, key) {
   return [...values.entries()].sort((a, b) => b[1] - a[1]);
 }
 
+const PALETTE = ["#173a59", "#137c78", "#c65345", "#4a7fa5", "#7a9e3f", "#d08c2f", "#6b4f8a", "#2f8f9d", "#9c5a3c", "#5d6b7a"];
+
+/** Gráfica de anillo en SVG estático (sin scripts) para el informe impreso. */
+function donutSvg(entries, total) {
+  const size = 150;
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = 52;
+  const width = 26;
+  if (!total || !entries.length) return "";
+  let angle = -Math.PI / 2;
+  const arcs = entries
+    .map(([, count], index) => {
+      const sweep = (count / total) * Math.PI * 2;
+      const color = PALETTE[index % PALETTE.length];
+      if (entries.length === 1 || sweep >= Math.PI * 2 - 0.0001) {
+        return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
+      }
+      const a0 = angle;
+      const a1 = angle + sweep;
+      angle = a1;
+      const x0 = cx + r * Math.cos(a0);
+      const y0 = cy + r * Math.sin(a0);
+      const x1 = cx + r * Math.cos(a1);
+      const y1 = cy + r * Math.sin(a1);
+      const large = sweep > Math.PI ? 1 : 0;
+      return `<path d="M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
+    })
+    .join("");
+  return `<svg class="donut" viewBox="0 0 ${size} ${size}" width="150" height="150" xmlns="http://www.w3.org/2000/svg">${arcs}
+    <text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="19" font-weight="700" fill="#173a59">${total.toLocaleString("es-ES")}</text>
+    <text x="${cx}" y="${cy + 12}" text-anchor="middle" font-size="8" fill="#5e6c78">ARCHIVOS</text></svg>`;
+}
+
+function legendHtml(entries, total) {
+  return entries
+    .map(([label, count], index) => {
+      const pct = total ? ((count / total) * 100).toFixed(1) : "0.0";
+      return `<div class="legend-row"><span class="swatch" style="background:${PALETTE[index % PALETTE.length]}"></span><span class="legend-label">${esc(label)}</span><strong>${count.toLocaleString("es-ES")}</strong><span class="legend-pct">${pct} %</span></div>`;
+    })
+    .join("");
+}
+
+function barsHtml(entries, total) {
+  const max = entries.reduce((m, [, c]) => Math.max(m, c), 0) || 1;
+  return entries
+    .map(([label, count], index) => {
+      const pct = total ? ((count / total) * 100).toFixed(1) : "0.0";
+      return `<div class="chart-row"><span class="label">${esc(label)}</span><span class="bar" style="width:${Math.max(2, Math.round((count / max) * 42))}mm;background:${PALETTE[index % PALETTE.length]}"></span><strong>${count.toLocaleString("es-ES")}</strong><span class="legend-pct">${pct} %</span></div>`;
+    })
+    .join("");
+}
+
+const KIND_LABELS = { image: "Imágenes", video: "Vídeos", audio: "Audio", desconocido: "No determinado" };
+
 function buildHtml(data) {
   const { analysis, caseRow, locations, exclusions, files, errors, logs } = data;
   const stats = parseJson(analysis.stats_json);
@@ -135,6 +192,8 @@ function buildHtml(data) {
   const noExtension = files.filter((file) => Number(file.no_extension) === 1).length;
   const metadataFiles = files.map((file) => ({ file, metadata: parseJson(file.metadata_json, null) })).filter((item) => item.metadata);
   const formatRows = countBy(files, "detected_format").slice(0, 12);
+  const kindRows = countBy(files, "detected_kind").map(([key, count]) => [KIND_LABELS[key] || key, count]);
+  const originRows = countBy(files, "origin");
   const validationRows = countBy(files, "validation");
   const optionEntries = Object.entries(options).map(([key, value]) => [OPTION_LABELS[key] || key, optionText(key, value)]);
   const optionMidpoint = Math.ceil(optionEntries.length / 2);
@@ -175,7 +234,9 @@ function buildHtml(data) {
   table{border-collapse:collapse;width:100%;margin:2mm 0 5mm}thead{display:table-header-group}tr{page-break-inside:avoid}th,td{border-bottom:.45pt solid var(--line);padding:2.1mm 2mm;text-align:left;vertical-align:top}thead th{background:var(--navy);color:#fff;font-size:7.3pt;text-transform:uppercase}tbody tr:nth-child(even) td{background:#f7f9fa}
   table.kv th{width:38%;background:var(--soft);color:var(--navy);font-weight:600}table.kv td{word-break:break-word}.compact th,.compact td{padding:1.5mm 2mm}
   .files{font-size:6.8pt;table-layout:fixed}.files th:nth-child(1){width:7mm}.files th:nth-child(2){width:47mm}.files th:nth-child(3){width:18mm}.files th:nth-child(4){width:17mm}.files th:nth-child(5){width:17mm}.files th:nth-child(6){width:28mm}.files th:nth-child(7){width:49mm}.files .path,.files .hash,.files .status{word-break:break-all}.files .num{text-align:right}
-  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:6mm}.chart-row{display:flex;align-items:center;gap:3mm;margin:2mm 0}.chart-row .label{width:35mm;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar{height:3mm;background:var(--teal);min-width:1mm}.chart-row strong{margin-left:auto}
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:6mm}.chart-row{display:flex;align-items:center;gap:3mm;margin:2mm 0}.chart-row .label{width:44mm;font-size:8.2pt;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar{height:3mm;background:var(--teal);min-width:1mm}.chart-row strong{margin-left:auto;min-width:12mm;text-align:right}
+  .donut-block{display:flex;gap:6mm;align-items:center;border:1pt solid var(--line);border-top:2pt solid var(--teal);padding:4mm;margin:3mm 0 5mm;page-break-inside:avoid}.donut{flex:0 0 auto}
+  .legend{flex:1}.legend-row{display:flex;align-items:center;gap:2.5mm;padding:1mm 0;border-bottom:.4pt solid var(--line)}.legend-row:last-child{border-bottom:0}.swatch{width:3mm;height:3mm;flex:0 0 auto;border-radius:.5mm}.legend-label{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.legend-pct{width:13mm;text-align:right;color:var(--muted)}
   .metadata-card{border:1pt solid var(--line);border-top:2pt solid var(--teal);padding:4mm;margin:0 0 5mm;page-break-inside:avoid}.metadata-heading{display:flex;gap:3mm;align-items:center}.metadata-heading>span{display:flex;align-items:center;justify-content:center;width:8mm;height:8mm;background:var(--navy);color:#fff;font-weight:700}.metadata-heading strong{display:block;color:var(--navy)}.metadata-heading small{display:block;color:var(--muted)}.metadata-path{font-family:Consolas,"Courier New",monospace;font-size:7.5pt;word-break:break-all;color:var(--muted);margin:2mm 0}
   ul{padding-left:5mm}.empty{color:var(--muted);font-style:italic}.status{font-weight:700;color:var(--navy)}
 </style></head><body>
@@ -200,8 +261,12 @@ function buildHtml(data) {
 <section class="section"><h2>3. Resumen del análisis</h2><div class="stats">
 <div class="stat"><strong>${files.length.toLocaleString("es-ES")}</strong><span>Archivos registrados</span></div><div class="stat"><strong>${detected.toLocaleString("es-ES")}</strong><span>Formatos detectados</span></div><div class="stat"><strong>${formatBytes(totalBytes)}</strong><span>Volumen registrado</span></div><div class="stat"><strong>${errors.length.toLocaleString("es-ES")}</strong><span>Incidencias</span></div>
 <div class="stat"><strong>${mismatches.toLocaleString("es-ES")}</strong><span>Discrepancias</span></div><div class="stat"><strong>${noExtension.toLocaleString("es-ES")}</strong><span>Sin extensión</span></div><div class="stat"><strong>${metadataFiles.length.toLocaleString("es-ES")}</strong><span>Con metadatos</span></div><div class="stat"><strong>${esc(analysis.mode || "—")}</strong><span>Modo</span></div></div>
-<div class="two-col"><div><h3>Formatos principales</h3>${formatRows.map(([label,count]) => `<div class="chart-row"><span class="label">${esc(label)}</span><span class="bar" style="width:${Math.max(3,Math.round((count/files.length)*45))}mm"></span><strong>${count}</strong></div>`).join("") || `<p class="empty">Sin datos.</p>`}</div>
-<div><h3>Validación estructural</h3>${validationRows.map(([label,count]) => `<div class="chart-row"><span class="label">${esc(label)}</span><span class="bar" style="width:${Math.max(3,Math.round((count/files.length)*45))}mm"></span><strong>${count}</strong></div>`).join("") || `<p class="empty">Sin datos.</p>`}</div></div>
+<h3>Distribución por tipo de archivo</h3>
+${files.length ? `<div class="donut-block">${donutSvg(kindRows, files.length)}<div class="legend">${legendHtml(kindRows, files.length)}</div></div>` : `<p class="empty">Sin datos.</p>`}
+<h3>Formatos detectados</h3>
+${files.length ? `<div class="donut-block">${donutSvg(formatRows, formatRows.reduce((s,[,c])=>s+c,0))}<div class="legend">${legendHtml(formatRows, files.length)}</div></div>` : `<p class="empty">Sin datos.</p>`}
+<div class="two-col"><div><h3>Validación estructural</h3>${files.length ? barsHtml(validationRows, files.length) : `<p class="empty">Sin datos.</p>`}</div>
+<div><h3>Origen de los archivos</h3>${files.length ? barsHtml(originRows, files.length) : `<p class="empty">Sin datos.</p>`}</div></div>
 <h3>Contadores registrados por el motor</h3><table class="kv"><tbody>${kvRows(Object.entries(stats))}</tbody></table></section>
 
 <section class="section"><h2>4. Relación de archivos</h2><p class="lead">Identificación resumida de los archivos registrados. La huella SHA-256 actúa como identificador técnico principal cuando fue calculada.</p><table class="files"><thead><tr><th>N.º</th><th>Ruta</th><th>Formato</th><th>Origen</th><th>Tamaño</th><th>Validación</th><th>SHA-256</th></tr></thead><tbody>${fileRows || `<tr><td colspan="7" class="empty">No se registraron archivos.</td></tr>`}</tbody></table></section>
