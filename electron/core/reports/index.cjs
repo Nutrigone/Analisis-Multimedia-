@@ -96,6 +96,7 @@ const OPTION_LABELS = {
   duplicates: "Detección de duplicados", caches: "Cachés", thumbnails: "Miniaturas", ads: "ADS",
   readOnly: "Solo lectura", offline: "Sin conexión", logs: "Registro técnico", audit: "Auditoría",
   threads: "Procesos concurrentes", maxFileHashSize: "Límite de tamaño para hash", exclusions: "Exclusiones",
+  keyword: "Palabra clave de búsqueda",
 };
 
 const META_LABELS = {
@@ -259,8 +260,12 @@ function buildHtml(data) {
 <section class="section"><h2>3. Resumen del análisis</h2><div class="stats">
 <div class="stat"><strong>${files.length.toLocaleString("es-ES")}</strong><span>Archivos registrados</span></div><div class="stat"><strong>${detected.toLocaleString("es-ES")}</strong><span>Formatos detectados</span></div><div class="stat"><strong>${formatBytes(totalBytes)}</strong><span>Volumen registrado</span></div><div class="stat"><strong>${errors.length.toLocaleString("es-ES")}</strong><span>Incidencias</span></div>
 <div class="stat"><strong>${mismatches.toLocaleString("es-ES")}</strong><span>Discrepancias</span></div><div class="stat"><strong>${noExtension.toLocaleString("es-ES")}</strong><span>Sin extensión</span></div><div class="stat"><strong>${metadataFiles.length.toLocaleString("es-ES")}</strong><span>Con metadatos</span></div><div class="stat"><strong>${esc(analysis.mode || "—")}</strong><span>Modo</span></div></div>
-<div class="two-col"><div><h3>Formatos principales</h3>${formatRows.map(([label,count]) => `<div class="chart-row"><span class="label">${esc(label)}</span><span class="bar" style="width:${Math.max(3,Math.round((count/files.length)*45))}mm"></span><strong>${count}</strong></div>`).join("") || `<p class="empty">Sin datos.</p>`}</div>
-<div><h3>Validación estructural</h3>${validationRows.map(([label,count]) => `<div class="chart-row"><span class="label">${esc(label)}</span><span class="bar" style="width:${Math.max(3,Math.round((count/files.length)*45))}mm"></span><strong>${count}</strong></div>`).join("") || `<p class="empty">Sin datos.</p>`}</div></div>
+<h3>Distribución por tipo de archivo</h3>
+${files.length ? `<div class="donut-block">${donutSvg(kindRows, files.length)}<div class="legend">${legendHtml(kindRows, files.length)}</div></div>` : `<p class="empty">Sin datos.</p>`}
+<h3>Formatos detectados</h3>
+${files.length ? `<div class="donut-block">${donutSvg(formatRows, formatRows.reduce((s,[,c])=>s+c,0))}<div class="legend">${legendHtml(formatRows, files.length)}</div></div>` : `<p class="empty">Sin datos.</p>`}
+<div class="two-col"><div><h3>Validación estructural</h3>${files.length ? barsHtml(validationRows, files.length) : `<p class="empty">Sin datos.</p>`}</div>
+<div><h3>Origen de los archivos</h3>${files.length ? barsHtml(originRows, files.length) : `<p class="empty">Sin datos.</p>`}</div></div>
 <h3>Contadores registrados por el motor</h3><table class="kv"><tbody>${kvRows(Object.entries(stats))}</tbody></table></section>
 
 <section class="section"><h2>4. Relación de archivos</h2><p class="lead">Identificación resumida de los archivos registrados. La huella SHA-256 actúa como identificador técnico principal cuando fue calculada.</p><table class="files"><thead><tr><th>N.º</th><th>Ruta</th><th>Formato</th><th>Origen</th><th>Tamaño</th><th>Validación</th><th>SHA-256</th></tr></thead><tbody>${fileRows || `<tr><td colspan="7" class="empty">No se registraron archivos.</td></tr>`}</tbody></table></section>
