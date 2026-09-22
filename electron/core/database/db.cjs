@@ -218,11 +218,26 @@ class Database {
           r.archive === null ? null : r.archive ? 1 : 0,
           r.attrsAvailable ? 1 : 0,
           r.ctime, r.mtime, r.atime, r.sha256, r.sha1, r.md5, r.hashedAt, r.origin,
-          r.width ?? null, r.height ?? null, r.duration ?? null, r.metadataJson, r.scannedAt
+          r.width ?? null, r.height ?? null, r.duration ?? null, r.metadataJson, r.scannedAt,
+          r.adsCount ?? 0, r.adsBytes ?? 0, r.adsChecked ? 1 : 0
         );
       }
     });
   }
+
+  insertAdsBatch(rows) {
+    if (!rows.length) return;
+    this.transaction(() => {
+      for (const r of rows) {
+        this._insertAds.run(
+          r.analysisId, r.filePath, r.streamName, r.size ?? 0,
+          r.detectedFormat ?? null, r.detectedKind ?? null, r.mime ?? null,
+          r.signatureHex ?? null, r.sha256 ?? null, r.observedAt
+        );
+      }
+    });
+  }
+
 
   insertErrorsBatch(rows) {
     if (!rows.length) return;
