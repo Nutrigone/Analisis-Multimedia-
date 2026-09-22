@@ -65,6 +65,7 @@ class Orchestrator {
     return {
       directories: 0,
       filesSeen: 0,
+      filesProcessed: 0,
       filesAnalyzed: 0,
       images: 0,
       videos: 0,
@@ -210,6 +211,7 @@ class Orchestrator {
     this.analysisId = analysisId;
     this.options = options;
     this.stats = { ...this._emptyStats(), ...JSON.parse(row.stats_json || "{}") };
+    if (!Number.isFinite(this.stats.filesProcessed)) this.stats.filesProcessed = this.stats.filesAnalyzed || 0;
     this.cancelRequested = false;
     this.pauseRequested = false;
     this.state = "EJECUTANDO";
@@ -270,7 +272,12 @@ class Orchestrator {
           await new Promise((r) => setTimeout(r, 25));
           continue;
         }
-        await this._processFile(file, options);
+        try {
+          await this._processFile(file, options);
+        } finally {
+          this.stats.filesProcessed++;
+          this._tick();
+        }
       }
       active--;
     };
@@ -302,6 +309,8 @@ class Orchestrator {
     this.stats.finishedAt = nowIso();
     const finalState = this.cancelRequested ? "CANCELADO" : "FINALIZADO";
     this.state = finalState;
+    if (finalState === "FINALIZADO") this.stats.filesProcessed = this.stats.filesSeen;
+    this.currentPath = "";
     const integrity = crypto
       .createHash("sha256")
       .update(this.analysisId + JSON.stringify(this.stats) + JSON.stringify(options))

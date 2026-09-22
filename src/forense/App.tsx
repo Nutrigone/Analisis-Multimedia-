@@ -407,7 +407,13 @@ function NewAnalysis({
 function Progress({ status, setStatus, go }: { status: Status | null; setStatus: (s: Status) => void; go: (v: View) => void }) {
   const bridge = useMemo(() => api(), []);
   const s = status?.stats;
-  const pct = s && s.filesSeen ? Math.min(100, Math.round((s.filesAnalyzed / Math.max(1, s.filesSeen)) * 100)) : 0;
+  const completed = status?.state === "FINALIZADO";
+  const processed = s?.filesProcessed ?? s?.filesAnalyzed ?? 0;
+  const pct = completed
+    ? 100
+    : s?.filesSeen
+      ? Math.min(99, Math.round((processed / Math.max(1, s.filesSeen)) * 100))
+      : 0;
   const running = status?.state === "EJECUTANDO";
   const paused = status?.state === "PAUSADO";
 
@@ -428,11 +434,11 @@ function Progress({ status, setStatus, go }: { status: Status | null; setStatus:
           <div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} />
         </div>
         <div className="mt-2 flex justify-between text-xs text-muted-foreground">
-          <span>{s?.filesAnalyzed ?? 0} archivos registrados de {s?.filesSeen ?? 0} recorridos</span>
+          <span>{processed} examinados de {s?.filesSeen ?? 0} encontrados · {s?.filesAnalyzed ?? 0} multimedia registrados</span>
           <span>{pct}%</span>
         </div>
         <p className="mt-3 break-all rounded border border-border bg-muted/40 px-2 py-1 text-[11px]">
-          Analizando: {status?.currentPath || "—"}
+          {completed ? "Análisis concluido" : `Analizando: ${status?.currentPath || "—"}`}
         </p>
       </Panel>
 
