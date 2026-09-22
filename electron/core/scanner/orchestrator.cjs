@@ -262,6 +262,7 @@ class Orchestrator {
         if (ent.isDirectory()) {
           await walk(full);
         } else if (ent.isFile()) {
+          if (!matchesKeyword(full)) continue;
           this.stats.filesSeen++;
           if (alreadyDone.has(full)) {
             this.stats.filesProcessed++;
@@ -299,7 +300,7 @@ class Orchestrator {
         try {
           const st = await fsp.stat(root);
           if (st.isDirectory()) await walk(root);
-          else {
+          else if (matchesKeyword(root)) {
             this.stats.filesSeen++;
             if (alreadyDone.has(root)) this.stats.filesProcessed++;
             else queue.push(root);
