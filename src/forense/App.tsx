@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Activity, AlertTriangle, ArrowLeft, Ban, Database, Download, FileSearch, Filter, FolderSearch, Gauge,
-  HardDrive, History as HistoryIcon, Home, Image as ImageIcon, Info, Pause, Play, RefreshCw,
-  Search, Settings as SettingsIcon, ShieldCheck, Video,
+  Activity, AlertTriangle, ArrowLeft, Ban, Database, Download, ExternalLink, FileSearch, Filter, FolderOpen,
+  FolderSearch, Gauge, HardDrive, History as HistoryIcon, Home, Image as ImageIcon, Info, Pause, PieChart, Play,
+  RefreshCw, Search, Settings as SettingsIcon, ShieldCheck, Video,
 } from "lucide-react";
 import appPortable from "@/assets/app-portable.zip.asset.json";
 import {
@@ -11,12 +11,13 @@ import {
 } from "./api";
 
 
-type View = "inicio" | "nuevo" | "progreso" | "galeria" | "historial" | "configuracion" | "ayuda";
+type View = "inicio" | "nuevo" | "progreso" | "graficas" | "galeria" | "historial" | "configuracion" | "ayuda";
 
 const NAV: { id: View; label: string; icon: typeof Home }[] = [
   { id: "inicio", label: "Menú principal", icon: Home },
   { id: "nuevo", label: "Nuevo análisis", icon: FolderSearch },
   { id: "progreso", label: "Progreso", icon: Activity },
+  { id: "graficas", label: "Gráficas por tipo", icon: PieChart },
   { id: "galeria", label: "Galería y resultados", icon: ImageIcon },
   { id: "historial", label: "Historial", icon: HistoryIcon },
   { id: "configuracion", label: "Configuración", icon: SettingsIcon },
@@ -199,6 +200,7 @@ export default function App() {
             />
           )}
           {view === "progreso" && <Progress status={status} setStatus={setStatus} go={setView} />}
+          {view === "graficas" && <Charts analysisId={activeAnalysis} />}
           {view === "galeria" && <Gallery analysisId={activeAnalysis} />}
           {view === "historial" && <HistoryView onOpen={(id) => { setActiveAnalysis(id); setView("galeria"); }} setStatus={setStatus} go={setView} />}
           {view === "configuracion" && <SettingsView options={options} setOptions={setOptions} info={info} />}
