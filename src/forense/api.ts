@@ -161,6 +161,7 @@ type Bridge = {
   saveSettings(v: Options): Promise<Options>;
   generateReports(p: { analysisId: string; formats: string[]; outDir?: string }): Promise<any>;
   revealPath(p: string): Promise<boolean>;
+  openPath(p: string): Promise<{ ok: boolean; message: string }>;
   onProgress(cb: (s: Status) => void): () => void;
 };
 
@@ -292,6 +293,7 @@ function demoBridge(): Bridge {
     async queryFiles(q) {
       let rows = all.slice(0, Math.max(status.stats.filesAnalyzed, status.state === "INACTIVO" ? 0 : 0) || all.length);
       if (q.kind && q.kind !== "todos") rows = rows.filter((r) => r.detected_kind === q.kind);
+      if (q.format) rows = rows.filter((r) => r.detected_format === q.format);
       if (q.origin && q.origin !== "todos") rows = rows.filter((r) => r.origin === q.origin);
       if (q.validation && q.validation !== "todos") rows = rows.filter((r) => r.validation === q.validation);
       if (q.onlyMismatch) rows = rows.filter((r) => r.mismatch);
@@ -344,6 +346,7 @@ function demoBridge(): Bridge {
     async saveSettings(v) { return v; },
     async generateReports() { return { canceled: false, results: [], demo: true }; },
     async revealPath() { return false; },
+    async openPath() { return { ok: false, message: "La apertura de archivos solo está disponible en la aplicación de escritorio." }; },
     onProgress(cb) {
       listeners.add(cb);
       return () => listeners.delete(cb);
