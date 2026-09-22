@@ -15,6 +15,7 @@ const crypto = require("crypto");
 const { identify } = require("../signatures/index.cjs");
 const { hashFile } = require("../hashing/hash.cjs");
 const { AttributeProvider } = require("../filesystem/attributes.cjs");
+const { AdsProvider, readStreamHeader } = require("../filesystem/ads.cjs");
 const { extractMetadata } = require("../metadata/index.cjs");
 const { validateStructure } = require("../scanner/validate.cjs");
 const { classifyOrigin, buildIdentification, extensionOf } = require("../scanner/classify.cjs");
