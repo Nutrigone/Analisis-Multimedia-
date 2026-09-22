@@ -236,6 +236,13 @@ class Orchestrator {
 
     const excluded = (p) => (options.exclusions || []).some((ex) => ex && p.toLowerCase().startsWith(String(ex).toLowerCase()));
 
+    // Filtro por palabra clave sobre la ruta completa. Vacío = se examina todo.
+    const keywords = String(options.keyword || "")
+      .split(/[,;\n]+/)
+      .map((k) => k.trim().toLowerCase())
+      .filter(Boolean);
+    const matchesKeyword = (p) => !keywords.length || keywords.some((k) => p.toLowerCase().includes(k));
+
     const walk = async (dir) => {
       if (this.cancelRequested) return;
       await this._gate();
