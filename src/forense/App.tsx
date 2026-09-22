@@ -313,6 +313,23 @@ function NewAnalysis({
           title="Ubicaciones a analizar"
           actions={<Btn variant="ghost" onClick={add}><FolderSearch className="h-4 w-4" /> Añadir carpeta</Btn>}
         >
+          <div className="mb-4 rounded-md border border-border bg-muted/30 p-3">
+            <Field label="Búsqueda por palabra clave (opcional)">
+              <div className="flex items-center gap-2">
+                <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <input
+                  className={inputCls}
+                  value={options.keyword}
+                  onChange={(e) => set("keyword", e.target.value)}
+                  placeholder="Ejemplo: vacaciones, IMG_, 2024 (separe varias con comas)"
+                />
+              </div>
+            </Field>
+            <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+              Si se deja en blanco se examina todo el contenido de las ubicaciones. Si se indican palabras, solo se
+              examinan los archivos cuya ruta completa o nombre contenga alguna de ellas (sin distinguir mayúsculas).
+            </p>
+          </div>
           <div className="mb-3 flex flex-wrap gap-2">
             {drives.map((d) => (
               <Btn key={d.path} variant="ghost" onClick={() => setLocations((l) => Array.from(new Set([...l, d.path])))}>
@@ -428,6 +445,7 @@ function Progress({ status, setStatus, go }: { status: Status | null; setStatus:
             {running && <Btn variant="ghost" onClick={() => bridge.pause().then(setStatus)}><Pause className="h-4 w-4" /> Pausar</Btn>}
             {paused && <Btn onClick={() => bridge.resume().then(setStatus)}><Play className="h-4 w-4" /> Reanudar</Btn>}
             {(running || paused) && <Btn variant="danger" onClick={() => bridge.cancel().then(setStatus)}><Ban className="h-4 w-4" /> Cancelar</Btn>}
+            <Btn variant="ghost" onClick={() => go("graficas")}><PieChart className="h-4 w-4" /> Ver gráficas</Btn>
             <Btn variant="ghost" onClick={() => go("galeria")}><ImageIcon className="h-4 w-4" /> Ver resultados</Btn>
           </>
         }
