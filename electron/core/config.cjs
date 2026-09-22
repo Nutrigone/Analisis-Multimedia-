@@ -19,7 +19,7 @@ const DEFAULT_OPTIONS = {
   duplicates: true,
   caches: true,
   thumbnails: true,
-  ads: false, // NO IMPLEMENTADO en el MVP
+  ads: true, // Flujos alternativos de datos (NTFS / Windows)
   readOnly: true,
   offline: true,
   logs: true,
