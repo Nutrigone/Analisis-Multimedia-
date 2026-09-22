@@ -144,14 +144,18 @@ class Database {
     this.file = file;
     this.db = new sqlite.DatabaseSync(file);
     this.db.exec(SCHEMA);
+    this._migrate();
     this._insertFile = this.db.prepare(`
       INSERT OR REPLACE INTO files (analysis_id,path,directory,name,extension,size,declared_type,detected_format,
         detected_kind,mime,container,signature_hex,signature_offset,validation,validation_detail,reason,mismatch,
         no_extension,hidden,system,read_only,archive,attrs_available,ctime,mtime,atime,sha256,sha1,md5,hashed_at,
-        origin,width,height,duration,metadata_json,scanned_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+        origin,width,height,duration,metadata_json,scanned_at,ads_count,ads_bytes,ads_checked)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
     this._insertError = this.db.prepare(`INSERT INTO errors (analysis_id,path,type,message,at) VALUES (?,?,?,?,?)`);
     this._insertLog = this.db.prepare(`INSERT INTO logs (analysis_id,at,event,detail) VALUES (?,?,?,?)`);
+    this._insertAds = this.db.prepare(`
+      INSERT INTO ads_streams (analysis_id,file_path,stream_name,size,detected_format,detected_kind,mime,signature_hex,sha256,observed_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?)`);
   }
 
   exec(sql) {
