@@ -211,7 +211,8 @@ class Orchestrator {
     this.analysisId = analysisId;
     this.options = options;
     this.stats = { ...this._emptyStats(), ...JSON.parse(row.stats_json || "{}") };
-    if (!Number.isFinite(this.stats.filesProcessed)) this.stats.filesProcessed = this.stats.filesAnalyzed || 0;
+    this.stats.filesSeen = 0;
+    this.stats.filesProcessed = 0;
     this.cancelRequested = false;
     this.pauseRequested = false;
     this.state = "EJECUTANDO";
@@ -255,7 +256,10 @@ class Orchestrator {
           await walk(full);
         } else if (ent.isFile()) {
           this.stats.filesSeen++;
-          if (alreadyDone.has(full)) continue;
+          if (alreadyDone.has(full)) {
+            this.stats.filesProcessed++;
+            continue;
+          }
           queue.push(full);
           while (queue.length > 5000 && !this.cancelRequested) await new Promise((r) => setTimeout(r, 20));
         }
@@ -290,7 +294,8 @@ class Orchestrator {
           if (st.isDirectory()) await walk(root);
           else {
             this.stats.filesSeen++;
-            if (!alreadyDone.has(root)) queue.push(root);
+            if (alreadyDone.has(root)) this.stats.filesProcessed++;
+            else queue.push(root);
           }
         } catch (e) {
           this._pushError(root, "UBICACION_NO_DISPONIBLE", e.message);
