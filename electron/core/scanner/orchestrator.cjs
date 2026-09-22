@@ -65,6 +65,7 @@ class Orchestrator {
     return {
       directories: 0,
       filesSeen: 0,
+      filesProcessed: 0,
       filesAnalyzed: 0,
       images: 0,
       videos: 0,
@@ -210,6 +211,8 @@ class Orchestrator {
     this.analysisId = analysisId;
     this.options = options;
     this.stats = { ...this._emptyStats(), ...JSON.parse(row.stats_json || "{}") };
+    this.stats.filesSeen = 0;
+    this.stats.filesProcessed = 0;
     this.cancelRequested = false;
     this.pauseRequested = false;
     this.state = "EJECUTANDO";
@@ -253,7 +256,10 @@ class Orchestrator {
           await walk(full);
         } else if (ent.isFile()) {
           this.stats.filesSeen++;
-          if (alreadyDone.has(full)) continue;
+          if (alreadyDone.has(full)) {
+            this.stats.filesProcessed++;
+            continue;
+          }
           queue.push(full);
           while (queue.length > 5000 && !this.cancelRequested) await new Promise((r) => setTimeout(r, 20));
         }
@@ -270,7 +276,12 @@ class Orchestrator {
           await new Promise((r) => setTimeout(r, 25));
           continue;
         }
-        await this._processFile(file, options);
+        try {
+          await this._processFile(file, options);
+        } finally {
+          this.stats.filesProcessed++;
+          this._tick();
+        }
       }
       active--;
     };
@@ -283,7 +294,8 @@ class Orchestrator {
           if (st.isDirectory()) await walk(root);
           else {
             this.stats.filesSeen++;
-            if (!alreadyDone.has(root)) queue.push(root);
+            if (alreadyDone.has(root)) this.stats.filesProcessed++;
+            else queue.push(root);
           }
         } catch (e) {
           this._pushError(root, "UBICACION_NO_DISPONIBLE", e.message);
@@ -302,6 +314,8 @@ class Orchestrator {
     this.stats.finishedAt = nowIso();
     const finalState = this.cancelRequested ? "CANCELADO" : "FINALIZADO";
     this.state = finalState;
+    if (finalState === "FINALIZADO") this.stats.filesProcessed = this.stats.filesSeen;
+    this.currentPath = "";
     const integrity = crypto
       .createHash("sha256")
       .update(this.analysisId + JSON.stringify(this.stats) + JSON.stringify(options))

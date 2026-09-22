@@ -57,6 +57,7 @@ export const DEFAULT_OPTIONS: Options = {
 export type Stats = {
   directories: number;
   filesSeen: number;
+  filesProcessed: number;
   filesAnalyzed: number;
   images: number;
   videos: number;
@@ -213,7 +214,7 @@ function demoBridge(): Bridge {
     state: "INACTIVO",
     analysisId: null,
     stats: {
-      directories: 0, filesSeen: 0, filesAnalyzed: 0, images: 0, videos: 0, audio: 0, others: 0,
+      directories: 0, filesSeen: 0, filesProcessed: 0, filesAnalyzed: 0, images: 0, videos: 0, audio: 0, others: 0,
       mismatch: 0, noExtension: 0, hidden: 0, caches: 0, thumbnails: 0, duplicates: 0, errors: 0,
       bytes: 0, startedAt: null, finishedAt: null,
     },
@@ -230,19 +231,21 @@ function demoBridge(): Bridge {
       if (status.state !== "EJECUTANDO") return;
       const s = status.stats;
       s.directories += 3;
-      s.filesSeen += 47;
-      const add = Math.min(12, all.length - s.filesAnalyzed);
+      s.filesSeen = all.length;
+      const add = Math.min(12, all.length - s.filesProcessed);
+      s.filesProcessed += add;
       s.filesAnalyzed += add;
       s.images += Math.round(add * 0.7);
       s.videos += add - Math.round(add * 0.7);
       s.mismatch += Math.random() < 0.2 ? 1 : 0;
       s.hidden += Math.random() < 0.15 ? 1 : 0;
       s.bytes += add * 220000;
-      status.currentPath = all[Math.min(s.filesAnalyzed, all.length - 1)]?.path ?? "";
-      if (s.filesAnalyzed >= all.length) {
+      status.currentPath = all[Math.min(s.filesProcessed, all.length - 1)]?.path ?? "";
+      if (s.filesProcessed >= all.length) {
         status.state = "FINALIZADO";
         s.finishedAt = new Date().toISOString();
         s.duplicates = 6;
+        status.currentPath = "";
       }
       push();
     }, 300);
@@ -272,7 +275,7 @@ function demoBridge(): Bridge {
         state: "EJECUTANDO",
         analysisId: "DEMO-" + Date.now(),
         options: { ...DEFAULT_OPTIONS, ...(params?.options || {}) },
-        stats: { ...status.stats, filesAnalyzed: 0, filesSeen: 0, images: 0, videos: 0, directories: 0, bytes: 0, startedAt: new Date().toISOString(), finishedAt: null },
+        stats: { ...status.stats, filesAnalyzed: 0, filesProcessed: 0, filesSeen: 0, images: 0, videos: 0, directories: 0, bytes: 0, startedAt: new Date().toISOString(), finishedAt: null },
       };
       tickStart();
       push();
