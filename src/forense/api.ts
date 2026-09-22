@@ -27,6 +27,7 @@ export type Options = {
   threads: number;
   maxFileHashSize: number;
   exclusions: string[];
+  keyword: string;
 };
 
 export const DEFAULT_OPTIONS: Options = {

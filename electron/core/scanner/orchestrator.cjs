@@ -187,7 +187,11 @@ class Orchestrator {
     this.cancelRequested = false;
     this.pauseRequested = false;
     this.state = "EJECUTANDO";
-    this._log("INICIO", `Modo ${options.mode}. Ubicaciones: ${params.locations.map((l) => l.path).join(" | ")}`);
+    this._log(
+      "INICIO",
+      `Modo ${options.mode}. Ubicaciones: ${params.locations.map((l) => l.path).join(" | ")}. ` +
+        `Palabra clave: ${options.keyword ? String(options.keyword) : "(sin filtro; se examina todo)"}`
+    );
     this._tick(true);
 
     this._run(params.locations.map((l) => l.path), options, new Set()).catch((e) => {
