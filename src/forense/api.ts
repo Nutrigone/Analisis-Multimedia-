@@ -53,6 +53,7 @@ export const DEFAULT_OPTIONS: Options = {
   threads: 0,
   maxFileHashSize: 0,
   exclusions: [],
+  keyword: "",
 };
 
 export type Stats = {
@@ -109,6 +110,7 @@ export type FileRow = {
 export type Query = {
   analysisId: string | null;
   kind?: string;
+  format?: string;
   origin?: string;
   validation?: string;
   onlyMismatch?: boolean;
