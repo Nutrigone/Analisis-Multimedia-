@@ -53,11 +53,17 @@ function formatDate(value) {
 }
 
 function valueText(value) {
-  if (value === true || value === 1) return "Sí";
-  if (value === false || value === 0) return "No";
+  if (value === true) return "Sí";
+  if (value === false) return "No";
   if (Array.isArray(value)) return value.join(", ");
   if (value && typeof value === "object") return JSON.stringify(value);
   return value == null || value === "" ? "No consta" : String(value);
+}
+
+function optionText(key, value) {
+  if (key === "threads" && Number(value) === 0) return "Automático";
+  if (key === "maxFileHashSize" && Number(value) === 0) return "Sin límite";
+  return valueText(value);
 }
 
 function collect(db, analysisId) {
@@ -130,6 +136,8 @@ function buildHtml(data) {
   const metadataFiles = files.map((file) => ({ file, metadata: parseJson(file.metadata_json, null) })).filter((item) => item.metadata);
   const formatRows = countBy(files, "detected_format").slice(0, 12);
   const validationRows = countBy(files, "validation");
+  const optionEntries = Object.entries(options).map(([key, value]) => [OPTION_LABELS[key] || key, optionText(key, value)]);
+  const optionMidpoint = Math.ceil(optionEntries.length / 2);
 
   const fileRows = files.map((file, index) => `<tr>
     <td class="num">${index + 1}</td><td class="path">${esc(file.path)}</td><td>${esc(file.detected_format || "No determinado")}</td>
@@ -149,12 +157,8 @@ function buildHtml(data) {
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(APP_NAME)} — Informe ${esc(analysis.id)}</title>
 <style>
   :root{--ink:#172234;--navy:#173a59;--teal:#137c78;--coral:#c65345;--line:#cbd4dc;--soft:#eef3f5;--muted:#5e6c78}
-  *{box-sizing:border-box} @page{size:A4 portrait;margin:18mm 13mm 18mm}
+  *{box-sizing:border-box} @page{size:A4 portrait;margin:20mm 13mm 20mm}
   body{font-family:"Segoe UI",Arial,sans-serif;font-size:9.2pt;line-height:1.42;color:var(--ink);margin:0;background:#fff}
-  .running-header,.running-footer{position:fixed;left:0;right:0;color:var(--muted);font-size:7.5pt}
-  .running-header{top:-12mm;border-bottom:.4pt solid var(--line);padding-bottom:2mm;text-transform:uppercase;letter-spacing:.08em}
-  .running-footer{bottom:-12mm;border-top:.4pt solid var(--line);padding-top:2mm;display:flex;justify-content:space-between}
-  .page-number:after{content:"Página " counter(page)}
   .cover{min-height:245mm;display:flex;flex-direction:column;page-break-after:always;border-top:7mm solid var(--navy)}
   .cover-brand{padding-top:19mm;color:var(--teal);font-size:10pt;font-weight:700;text-transform:uppercase;letter-spacing:.11em}
   .cover h1{font-size:30pt;line-height:1.06;color:var(--navy);margin:22mm 0 5mm;max-width:150mm;letter-spacing:0}
@@ -170,12 +174,11 @@ function buildHtml(data) {
   .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm;margin:5mm 0 7mm}.stat{border-top:2pt solid var(--teal);background:var(--soft);padding:3.5mm 3mm;min-height:21mm}.stat strong{display:block;font-size:17pt;color:var(--navy)}.stat span{font-size:7.5pt;color:var(--muted);text-transform:uppercase}
   table{border-collapse:collapse;width:100%;margin:2mm 0 5mm}thead{display:table-header-group}tr{page-break-inside:avoid}th,td{border-bottom:.45pt solid var(--line);padding:2.1mm 2mm;text-align:left;vertical-align:top}thead th{background:var(--navy);color:#fff;font-size:7.3pt;text-transform:uppercase}tbody tr:nth-child(even) td{background:#f7f9fa}
   table.kv th{width:38%;background:var(--soft);color:var(--navy);font-weight:600}table.kv td{word-break:break-word}.compact th,.compact td{padding:1.5mm 2mm}
-  .files{font-size:7.4pt;table-layout:fixed}.files th:nth-child(1){width:7mm}.files th:nth-child(2){width:54mm}.files th:nth-child(3){width:21mm}.files th:nth-child(4){width:20mm}.files th:nth-child(5){width:18mm}.files th:nth-child(6){width:26mm}.files .path{word-break:break-all}.files .num{text-align:right}
+  .files{font-size:6.8pt;table-layout:fixed}.files th:nth-child(1){width:7mm}.files th:nth-child(2){width:47mm}.files th:nth-child(3){width:18mm}.files th:nth-child(4){width:17mm}.files th:nth-child(5){width:17mm}.files th:nth-child(6){width:28mm}.files th:nth-child(7){width:49mm}.files .path,.files .hash,.files .status{word-break:break-all}.files .num{text-align:right}
   .two-col{display:grid;grid-template-columns:1fr 1fr;gap:6mm}.chart-row{display:flex;align-items:center;gap:3mm;margin:2mm 0}.chart-row .label{width:35mm;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar{height:3mm;background:var(--teal);min-width:1mm}.chart-row strong{margin-left:auto}
   .metadata-card{border:1pt solid var(--line);border-top:2pt solid var(--teal);padding:4mm;margin:0 0 5mm;page-break-inside:avoid}.metadata-heading{display:flex;gap:3mm;align-items:center}.metadata-heading>span{display:flex;align-items:center;justify-content:center;width:8mm;height:8mm;background:var(--navy);color:#fff;font-weight:700}.metadata-heading strong{display:block;color:var(--navy)}.metadata-heading small{display:block;color:var(--muted)}.metadata-path{font-family:Consolas,"Courier New",monospace;font-size:7.5pt;word-break:break-all;color:var(--muted);margin:2mm 0}
   ul{padding-left:5mm}.empty{color:var(--muted);font-style:italic}.status{font-weight:700;color:var(--navy)}
 </style></head><body>
-<header class="running-header">${esc(APP_NAME)} · Informe técnico</header><footer class="running-footer"><span>Generado ${esc(formatDate(generatedAt))}</span><span class="page-number"></span></footer>
 
 <section class="cover">
   <div class="cover-brand">OpenMedia Forensics</div><h1>Informe técnico de análisis multimedia</h1>
@@ -192,7 +195,7 @@ function buildHtml(data) {
 
 <section class="section"><h2>2. Alcance y parámetros</h2><h3>Ubicaciones examinadas</h3><table><thead><tr><th>Ruta</th><th>Tipo</th></tr></thead><tbody>${locations.length ? locations.map((item) => `<tr><td class="hash">${esc(item.path)}</td><td>${esc(item.kind || "No consta")}</td></tr>`).join("") : `<tr><td colspan="2" class="empty">No constan ubicaciones.</td></tr>`}</tbody></table>
 <h3>Exclusiones aplicadas</h3>${exclusions.length ? `<ul>${exclusions.map((item) => `<li class="hash">${esc(item.path)}</li>`).join("")}</ul>` : `<p class="empty">Sin exclusiones declaradas.</p>`}
-<h3>Opciones efectivas</h3><table class="kv"><tbody>${kvRows(Object.entries(options).map(([key,value]) => [OPTION_LABELS[key] || key,value]))}</tbody></table></section>
+<h3>Opciones efectivas</h3><div class="two-col"><table class="kv"><tbody>${kvRows(optionEntries.slice(0, optionMidpoint))}</tbody></table><table class="kv"><tbody>${kvRows(optionEntries.slice(optionMidpoint))}</tbody></table></div></section>
 
 <section class="section"><h2>3. Resumen del análisis</h2><div class="stats">
 <div class="stat"><strong>${files.length.toLocaleString("es-ES")}</strong><span>Archivos registrados</span></div><div class="stat"><strong>${detected.toLocaleString("es-ES")}</strong><span>Formatos detectados</span></div><div class="stat"><strong>${formatBytes(totalBytes)}</strong><span>Volumen registrado</span></div><div class="stat"><strong>${errors.length.toLocaleString("es-ES")}</strong><span>Incidencias</span></div>

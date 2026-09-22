@@ -237,7 +237,9 @@ async function printPdf(html, outFile) {
       landscape: false,
       pageSize: "A4",
       preferCSSPageSize: true,
-      displayHeaderFooter: false,
+      displayHeaderFooter: true,
+      headerTemplate: `<div style="box-sizing:border-box;width:100%;margin:0 13mm;padding:0 0 2mm;border-bottom:1px solid #cbd4dc;color:#5e6c78;font:8px 'Segoe UI',Arial,sans-serif;text-transform:uppercase;letter-spacing:.08em;">${APP_NAME} · Informe técnico</div>`,
+      footerTemplate: `<div style="box-sizing:border-box;width:100%;margin:0 13mm;padding:2mm 0 0;border-top:1px solid #cbd4dc;color:#5e6c78;font:8px 'Segoe UI',Arial,sans-serif;display:flex;justify-content:space-between;"><span>Documento técnico verificable</span><span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span></div>`,
       margins: { top: 0, bottom: 0, left: 0, right: 0 },
     });
     const handle = await fsp.open(outFile, "w");
