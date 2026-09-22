@@ -61,6 +61,7 @@ function valueText(value) {
 }
 
 function optionText(key, value) {
+  if (key === "keyword") return value ? String(value) : "Sin filtro (se examinó todo el contenido)";
   if (key === "threads" && Number(value) === 0) return "Automático";
   if (key === "maxFileHashSize" && Number(value) === 0) return "Sin límite";
   return valueText(value);
