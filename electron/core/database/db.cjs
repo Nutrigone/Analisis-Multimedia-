@@ -158,6 +158,23 @@ class Database {
       VALUES (?,?,?,?,?,?,?,?,?,?)`);
   }
 
+  /** Añade columnas nuevas a bases de datos creadas por versiones anteriores. */
+  _migrate() {
+    try {
+      const cols = new Set(this.db.prepare(`PRAGMA table_info(files)`).all().map((c) => c.name));
+      const add = [
+        ["ads_count", "INTEGER DEFAULT 0"],
+        ["ads_bytes", "INTEGER DEFAULT 0"],
+        ["ads_checked", "INTEGER DEFAULT 0"],
+      ];
+      for (const [name, decl] of add) {
+        if (!cols.has(name)) this.db.exec(`ALTER TABLE files ADD COLUMN ${name} ${decl}`);
+      }
+    } catch {
+      /* noop */
+    }
+  }
+
   exec(sql) {
     this.db.exec(sql);
   }
