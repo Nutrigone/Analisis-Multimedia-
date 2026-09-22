@@ -80,7 +80,10 @@ CREATE TABLE IF NOT EXISTS files (
   origin TEXT,
   width INTEGER, height INTEGER, duration REAL,
   metadata_json TEXT,
-  scanned_at TEXT
+  scanned_at TEXT,
+  ads_count INTEGER DEFAULT 0,
+  ads_bytes INTEGER DEFAULT 0,
+  ads_checked INTEGER DEFAULT 0
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_files_unique ON files(analysis_id, path);
@@ -90,6 +93,23 @@ CREATE INDEX IF NOT EXISTS idx_files_ext ON files(extension);
 CREATE INDEX IF NOT EXISTS idx_files_kind ON files(analysis_id, detected_kind);
 CREATE INDEX IF NOT EXISTS idx_files_mtime ON files(mtime);
 CREATE INDEX IF NOT EXISTS idx_files_origin ON files(origin);
+
+/* Flujos alternativos de datos (ADS) observados en NTFS. */
+CREATE TABLE IF NOT EXISTS ads_streams (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  analysis_id TEXT NOT NULL,
+  file_path TEXT NOT NULL,
+  stream_name TEXT NOT NULL,
+  size INTEGER,
+  detected_format TEXT,
+  detected_kind TEXT,
+  mime TEXT,
+  signature_hex TEXT,
+  sha256 TEXT,
+  observed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ads_analysis ON ads_streams(analysis_id);
+CREATE INDEX IF NOT EXISTS idx_ads_path ON ads_streams(analysis_id, file_path);
 
 CREATE TABLE IF NOT EXISTS errors (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
