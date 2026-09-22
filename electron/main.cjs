@@ -269,3 +269,9 @@ ipcMain.handle("shell:reveal", (_e, p) => {
   shell.showItemInFolder(p);
   return true;
 });
+
+/** Apertura del archivo con la aplicación asociada del sistema (solo lectura del contenido). */
+ipcMain.handle("shell:open", async (_e, p) => {
+  const message = await shell.openPath(p);
+  return { ok: !message, message: message || "" };
+});

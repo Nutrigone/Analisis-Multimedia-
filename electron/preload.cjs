@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld("forense", {
   saveSettings: (v) => invoke("config:set", v),
   generateReports: (p) => invoke("report:generate", p),
   revealPath: (p) => invoke("shell:reveal", p),
+  openPath: (p) => invoke("shell:open", p),
   onProgress: (cb) => {
     const handler = (_e, payload) => cb(payload);
     ipcRenderer.on("analysis:progress", handler);
