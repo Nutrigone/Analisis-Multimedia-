@@ -235,7 +235,8 @@ class Database {
         this._insertAds.run(
           r.analysisId, r.filePath, r.streamName, r.size ?? 0,
           r.detectedFormat ?? null, r.detectedKind ?? null, r.mime ?? null,
-          r.signatureHex ?? null, r.sha256 ?? null, r.observedAt
+          r.signatureHex ?? null, r.sha256 ?? null,
+          r.zoneId ?? null, r.zoneUrl ?? null, r.textPreview ?? null, r.observedAt
         );
       }
     });
