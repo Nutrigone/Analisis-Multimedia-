@@ -181,7 +181,7 @@ function barsHtml(entries, total) {
 const KIND_LABELS = { image: "Imágenes", video: "Vídeos", audio: "Audio", desconocido: "No determinado" };
 
 function buildHtml(data) {
-  const { analysis, caseRow, locations, exclusions, files, errors, logs } = data;
+  const { analysis, caseRow, locations, exclusions, files, errors, logs, ads = [] } = data;
   const stats = parseJson(analysis.stats_json);
   const options = parseJson(analysis.options_json);
   const system = parseJson(analysis.system_json);
