@@ -493,6 +493,9 @@ class Orchestrator {
       duration: meta && meta.duration ? meta.duration : null,
       metadataJson: meta ? JSON.stringify(meta) : null,
       scannedAt: nowIso(),
+      adsCount,
+      adsBytes: adsCount ? adsList.reduce((a, s) => a + (Number(s.size) || 0), 0) : 0,
+      adsChecked: adsList !== null,
     };
 
     this._buffer.push(row);
