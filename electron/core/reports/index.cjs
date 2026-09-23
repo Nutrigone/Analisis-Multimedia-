@@ -303,6 +303,7 @@ function buildJson(data) {
     application: { name: APP_NAME, version: APP_VERSION, engine: ENGINE_VERSION }, analysis: data.analysis,
     case: data.caseRow, locations: data.locations, exclusions: data.exclusions,
     statistics: parseJson(data.analysis.stats_json), files: data.files, errors: data.errors,
+    alternateDataStreams: data.ads || [],
     auditLog: data.logs, notImplemented: NOT_IMPLEMENTED,
   }, null, 2);
 }
