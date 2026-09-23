@@ -157,8 +157,8 @@ class Database {
     this._insertError = this.db.prepare(`INSERT INTO errors (analysis_id,path,type,message,at) VALUES (?,?,?,?,?)`);
     this._insertLog = this.db.prepare(`INSERT INTO logs (analysis_id,at,event,detail) VALUES (?,?,?,?)`);
     this._insertAds = this.db.prepare(`
-      INSERT INTO ads_streams (analysis_id,file_path,stream_name,size,detected_format,detected_kind,mime,signature_hex,sha256,observed_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?)`);
+      INSERT INTO ads_streams (analysis_id,file_path,stream_name,size,detected_format,detected_kind,mime,signature_hex,sha256,zone_id,zone_url,text_preview,observed_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   }
 
   /** Añade columnas nuevas a bases de datos creadas por versiones anteriores. */
