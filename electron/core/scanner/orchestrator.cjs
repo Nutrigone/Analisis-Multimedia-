@@ -54,11 +54,13 @@ class Orchestrator {
     this.pauseRequested = false;
     this._resumeWaiters = [];
     this.attrs = new AttributeProvider();
+    this.ads = new AdsProvider();
     this.stats = this._emptyStats();
     this.options = resolveOptions({});
     this.currentPath = "";
     this._buffer = [];
     this._errBuffer = [];
+    this._adsBuffer = [];
     this._lastTick = 0;
   }
 
@@ -78,6 +80,8 @@ class Orchestrator {
       caches: 0,
       thumbnails: 0,
       duplicates: 0,
+      adsFiles: 0,
+      adsStreams: 0,
       errors: 0,
       bytes: 0,
       startedAt: null,
@@ -337,8 +341,17 @@ class Orchestrator {
       `UPDATE analyses SET finished_at=?, state=?, stats_json=?, integrity_hash=? WHERE id=?`,
       this.stats.finishedAt, finalState, JSON.stringify(this.stats), integrity, this.analysisId
     );
-    this._log(finalState, `Archivos analizados: ${this.stats.filesAnalyzed}. Errores: ${this.stats.errors}.`);
+    this._log(
+      finalState,
+      `Archivos analizados: ${this.stats.filesAnalyzed}. Errores: ${this.stats.errors}. ` +
+        (options.ads
+          ? this.ads.available
+            ? `Archivos con flujos alternativos (ADS): ${this.stats.adsFiles} (${this.stats.adsStreams} flujos).`
+            : "Comprobación de ADS NO DISPONIBLE en este sistema (requiere Windows/NTFS)."
+          : "Comprobación de ADS desactivada por el analista.")
+    );
     this.attrs.dispose();
+    this.ads.dispose();
     this._tick(true);
     this.emit("finished", this.status());
   }
@@ -359,6 +372,15 @@ class Orchestrator {
         this._errBuffer.push({ analysisId: this.analysisId, path: "(base de datos)", type: "BD", message: e.message, at: nowIso() });
       }
     }
+    if (this._adsBuffer.length >= 200 || (force && this._adsBuffer.length)) {
+      const rows = this._adsBuffer;
+      this._adsBuffer = [];
+      try {
+        this.db.insertAdsBatch(rows);
+      } catch (e) {
+        this._errBuffer.push({ analysisId: this.analysisId, path: "(base de datos ADS)", type: "BD", message: e.message, at: nowIso() });
+      }
+    }
     if (this._errBuffer.length >= 100 || (force && this._errBuffer.length)) {
       const rows = this._errBuffer;
       this._errBuffer = [];
@@ -366,6 +388,49 @@ class Orchestrator {
         this.db.insertErrorsBatch(rows);
       } catch {
         /* noop */
+      }
+    }
+  }
+
+  /**
+   * Identifica el contenido de cada flujo alternativo leyendo su cabecera.
+   * No modifica el archivo ni sus atributos.
+   */
+  async _inspectStreams(filePath, streams, options) {
+    for (const s of streams) {
+      try {
+        const header = await readStreamHeader(filePath, s.stream, s.size);
+        if (!header.length) continue;
+        s.signatureHex = header.slice(0, 8).toString("hex");
+        const det = identify(header);
+        if (det) {
+          s.detectedFormat = det.format;
+          s.detectedKind = det.kind;
+          s.mime = det.mime;
+        } else {
+          s.detectedFormat = "DESCONOCIDO";
+          s.detectedKind = "desconocido";
+        }
+
+        /* Zone.Identifier: marca de procedencia que Windows escribe al
+           descargar un archivo. Se transcribe literalmente, sin interpretar. */
+        if (/^zone\.identifier$/i.test(s.stream)) {
+          s.detectedFormat = "ZONE.IDENTIFIER";
+          s.detectedKind = "procedencia";
+          const txt = header.toString("utf8").replace(/\u0000/g, "");
+          s.textPreview = txt.trim().slice(0, 1000);
+          const zid = txt.match(/ZoneId\s*=\s*(\d+)/i);
+          const url = txt.match(/(?:HostUrl|ReferrerUrl)\s*=\s*(\S+)/i);
+          if (zid) s.zoneId = zid[1];
+          if (url) s.zoneUrl = url[1];
+        }
+
+        if (options.sha256 && s.size > 0 && s.size <= 64 * 1024 * 1024) {
+          const h = await hashFile(`${filePath}:${s.stream}`, ["sha256"]);
+          s.sha256 = h.sha256;
+        }
+      } catch (e) {
+        this._pushError(`${filePath}:${s.stream}`, "ADS_LECTURA", e.message);
       }
     }
   }
@@ -399,10 +464,24 @@ class Orchestrator {
     const ident = buildIdentification(filePath, detected, ext);
     const kind = detected ? detected.kind : null;
 
+    /* Flujos alternativos de datos (ADS). Comprobación de solo lectura.
+       null = NO DETERMINABLE (sistema no NTFS o PowerShell no disponible). */
+    let adsList = null;
+    if (options.ads) {
+      try {
+        adsList = await this.ads.fileStreams(filePath);
+      } catch (e) {
+        adsList = null;
+        this._pushError(filePath, "ADS", e.message);
+      }
+      if (adsList && adsList.length) await this._inspectStreams(filePath, adsList, options);
+    }
+    const adsCount = adsList ? adsList.length : 0;
+
     const wantImage = options.images && kind === "image";
     const wantVideo = options.videos && kind === "video";
     const relevant =
-      wantImage || wantVideo || kind === "audio" ||
+      wantImage || wantVideo || kind === "audio" || adsCount > 0 ||
       (options.mismatch && ident.mismatch) ||
       (options.noExtension && !ext && !!detected);
 
@@ -412,11 +491,11 @@ class Orchestrator {
     }
 
     const originInfo = classifyOrigin(filePath);
-    if (!options.caches && (originInfo.origin === "CACHE" || originInfo.origin === "ARTEFACTO")) {
+    if (!adsCount && !options.caches && (originInfo.origin === "CACHE" || originInfo.origin === "ARTEFACTO")) {
       this._tick();
       return;
     }
-    if (!options.thumbnails && originInfo.origin === "MINIATURA") {
+    if (!adsCount && !options.thumbnails && originInfo.origin === "MINIATURA") {
       this._tick();
       return;
     }
@@ -493,9 +572,34 @@ class Orchestrator {
       duration: meta && meta.duration ? meta.duration : null,
       metadataJson: meta ? JSON.stringify(meta) : null,
       scannedAt: nowIso(),
+      adsCount,
+      adsBytes: adsCount ? adsList.reduce((a, s) => a + (Number(s.size) || 0), 0) : 0,
+      adsChecked: adsList !== null,
     };
 
     this._buffer.push(row);
+    if (adsCount) {
+      const at = nowIso();
+      for (const s of adsList) {
+        this._adsBuffer.push({
+          analysisId: this.analysisId,
+          filePath,
+          streamName: s.stream,
+          size: s.size,
+          detectedFormat: s.detectedFormat || null,
+          detectedKind: s.detectedKind || null,
+          mime: s.mime || null,
+          signatureHex: s.signatureHex || null,
+          sha256: s.sha256 || null,
+          zoneId: s.zoneId || null,
+          zoneUrl: s.zoneUrl || null,
+          textPreview: s.textPreview || null,
+          observedAt: at,
+        });
+      }
+      this.stats.adsFiles++;
+      this.stats.adsStreams += adsCount;
+    }
     this.stats.filesAnalyzed++;
     this.stats.bytes += st.size;
     if (kind === "image") this.stats.images++;

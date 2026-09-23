@@ -106,6 +106,9 @@ CREATE TABLE IF NOT EXISTS ads_streams (
   mime TEXT,
   signature_hex TEXT,
   sha256 TEXT,
+  zone_id TEXT,
+  zone_url TEXT,
+  text_preview TEXT,
   observed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_ads_analysis ON ads_streams(analysis_id);
@@ -154,8 +157,8 @@ class Database {
     this._insertError = this.db.prepare(`INSERT INTO errors (analysis_id,path,type,message,at) VALUES (?,?,?,?,?)`);
     this._insertLog = this.db.prepare(`INSERT INTO logs (analysis_id,at,event,detail) VALUES (?,?,?,?)`);
     this._insertAds = this.db.prepare(`
-      INSERT INTO ads_streams (analysis_id,file_path,stream_name,size,detected_format,detected_kind,mime,signature_hex,sha256,observed_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?)`);
+      INSERT INTO ads_streams (analysis_id,file_path,stream_name,size,detected_format,detected_kind,mime,signature_hex,sha256,zone_id,zone_url,text_preview,observed_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   }
 
   /** Añade columnas nuevas a bases de datos creadas por versiones anteriores. */
@@ -232,7 +235,8 @@ class Database {
         this._insertAds.run(
           r.analysisId, r.filePath, r.streamName, r.size ?? 0,
           r.detectedFormat ?? null, r.detectedKind ?? null, r.mime ?? null,
-          r.signatureHex ?? null, r.sha256 ?? null, r.observedAt
+          r.signatureHex ?? null, r.sha256 ?? null,
+          r.zoneId ?? null, r.zoneUrl ?? null, r.textPreview ?? null, r.observedAt
         );
       }
     });

@@ -122,6 +122,7 @@ ipcMain.handle("data:queryFiles", (_e, q) => {
   if (q.onlyMismatch) where.push("mismatch = 1");
   if (q.onlyNoExtension) where.push("no_extension = 1");
   if (q.onlyHidden) where.push("hidden = 1");
+  if (q.onlyAds) where.push("ads_count > 0");
   if (q.minSize) { where.push("size >= ?"); args.push(Number(q.minSize)); }
   if (q.maxSize) { where.push("size <= ?"); args.push(Number(q.maxSize)); }
   if (q.from) { where.push("mtime >= ?"); args.push(q.from); }
@@ -132,7 +133,7 @@ ipcMain.handle("data:queryFiles", (_e, q) => {
     args.push(like, like, like, like);
   }
   const sql = `SELECT id,path,name,extension,size,detected_format,detected_kind,mime,validation,mismatch,no_extension,
-      hidden,origin,mtime,ctime,width,height,duration,sha256 FROM files WHERE ${where.join(" AND ")}
+      hidden,origin,mtime,ctime,width,height,duration,sha256,ads_count,ads_checked FROM files WHERE ${where.join(" AND ")}
       ORDER BY ${["name", "size", "mtime", "path"].includes(q.sort) ? q.sort : "path"} ${q.desc ? "DESC" : "ASC"}
       LIMIT ? OFFSET ?`;
   const limit = Math.min(Number(q.limit) || 200, 1000);
@@ -148,7 +149,12 @@ ipcMain.handle("data:fileDetail", (_e, id) => {
   const dups = row.sha256
     ? db.all(`SELECT id,path FROM files WHERE sha256 = ? AND analysis_id = ? AND id <> ?`, row.sha256, row.analysis_id, id)
     : [];
-  return { ...row, duplicates: dups };
+  const ads = db.all(
+    `SELECT stream_name,size,detected_format,detected_kind,mime,signature_hex,sha256,zone_id,zone_url,text_preview
+     FROM ads_streams WHERE analysis_id = ? AND file_path = ? ORDER BY stream_name`,
+    row.analysis_id, row.path
+  );
+  return { ...row, duplicates: dups, ads };
 });
 
 /** Previsualización en modo lectura (data URL) solo para imágenes reconocidas. */

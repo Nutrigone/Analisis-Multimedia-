@@ -76,7 +76,13 @@ function collect(db, analysisId) {
   const files = db.all(`SELECT * FROM files WHERE analysis_id = ? ORDER BY detected_kind, path`, analysisId);
   const errors = db.all(`SELECT * FROM errors WHERE analysis_id = ? ORDER BY id`, analysisId);
   const logs = db.all(`SELECT * FROM logs WHERE analysis_id = ? ORDER BY id`, analysisId);
-  return { analysis, caseRow, locations, exclusions, files, errors, logs };
+  let ads = [];
+  try {
+    ads = db.all(`SELECT * FROM ads_streams WHERE analysis_id = ? ORDER BY file_path, stream_name`, analysisId);
+  } catch {
+    ads = [];
+  }
+  return { analysis, caseRow, locations, exclusions, files, errors, logs, ads };
 }
 
 const COLUMNS = [
@@ -87,7 +93,7 @@ const COLUMNS = [
   ["mismatch", "Discrepancia extensión/firma"], ["no_extension", "Sin extensión"], ["hidden", "Oculto"],
   ["system", "Sistema"], ["origin", "Origen"], ["ctime", "Creación"], ["mtime", "Modificación"],
   ["atime", "Último acceso"], ["width", "Ancho"], ["height", "Alto"], ["duration", "Duración (s)"],
-  ["sha256", "SHA-256"], ["sha1", "SHA-1"], ["md5", "MD5"], ["reason", "Motivo de identificación"],
+  ["sha256", "SHA-256"], ["sha1", "SHA-1"], ["md5", "MD5"], ["ads_count", "Flujos alternativos (ADS)"], ["reason", "Motivo de identificación"],
 ];
 
 const OPTION_LABELS = {
@@ -181,7 +187,7 @@ function barsHtml(entries, total) {
 const KIND_LABELS = { image: "Imágenes", video: "Vídeos", audio: "Audio", desconocido: "No determinado" };
 
 function buildHtml(data) {
-  const { analysis, caseRow, locations, exclusions, files, errors, logs } = data;
+  const { analysis, caseRow, locations, exclusions, files, errors, logs, ads = [] } = data;
   const stats = parseJson(analysis.stats_json);
   const options = parseJson(analysis.options_json);
   const system = parseJson(analysis.system_json);
@@ -273,11 +279,15 @@ ${files.length ? `<div class="donut-block">${donutSvg(formatRows, formatRows.red
 
 <section class="section"><h2>5. Metadatos observados</h2><p class="lead">Valores extraídos directamente de estructuras internas reconocidas. Cada ficha conserva la fuente técnica declarada por el extractor.</p>${metadataBlocks || `<p class="empty">No se obtuvieron metadatos para los archivos registrados.</p>`}</section>
 
-<section class="section"><h2>6. Incidencias técnicas</h2><table><thead><tr><th>Ruta</th><th>Tipo</th><th>Mensaje</th><th>Fecha</th></tr></thead><tbody>${errors.length ? errors.map((item) => `<tr><td class="hash">${esc(item.path)}</td><td>${esc(item.type)}</td><td>${esc(item.message)}</td><td>${esc(formatDate(item.at))}</td></tr>`).join("") : `<tr><td colspan="4" class="empty">No se registraron incidencias.</td></tr>`}</tbody></table></section>
+<section class="section"><h2>6. Flujos alternativos de datos (ADS)</h2><p class="lead">Flujos secundarios NTFS observados en los archivos registrados. Se transcribe el dato técnico leído; no se atribuye origen, intención ni significado. Las marcas <span class="hash">Zone.Identifier</span> son etiquetas que el sistema operativo escribe al obtener un archivo desde una ubicación externa.</p>
+${options && options.ads === false ? `<div class="notice">La comprobación de flujos alternativos se desactivó en los parámetros de este análisis.</div>` : ""}
+<table class="files"><thead><tr><th>Archivo</th><th>Flujo</th><th>Tamaño</th><th>Contenido detectado</th><th>Zona</th><th>Procedencia declarada</th><th>SHA-256</th></tr></thead><tbody>${ads.length ? ads.map((item) => `<tr><td class="hash">${esc(item.file_path)}</td><td>${esc(item.stream_name)}</td><td>${esc(formatBytes(item.size))}</td><td>${esc(item.detected_format || "No determinado")}</td><td>${esc(item.zone_id || "—")}</td><td class="hash">${esc(item.zone_url || "—")}</td><td class="hash">${esc(item.sha256 || "—")}</td></tr>`).join("") : `<tr><td colspan="7" class="empty">No se observaron flujos alternativos de datos en los archivos registrados.</td></tr>`}</tbody></table></section>
 
-<section class="section"><h2>7. Registro de auditoría</h2><table><thead><tr><th>Fecha</th><th>Evento</th><th>Detalle</th></tr></thead><tbody>${logs.length ? logs.map((item) => `<tr><td>${esc(formatDate(item.at))}</td><td>${esc(item.event)}</td><td>${esc(item.detail)}</td></tr>`).join("") : `<tr><td colspan="3" class="empty">No constan eventos de auditoría.</td></tr>`}</tbody></table></section>
+<section class="section"><h2>7. Incidencias técnicas</h2><table><thead><tr><th>Ruta</th><th>Tipo</th><th>Mensaje</th><th>Fecha</th></tr></thead><tbody>${errors.length ? errors.map((item) => `<tr><td class="hash">${esc(item.path)}</td><td>${esc(item.type)}</td><td>${esc(item.message)}</td><td>${esc(formatDate(item.at))}</td></tr>`).join("") : `<tr><td colspan="4" class="empty">No se registraron incidencias.</td></tr>`}</tbody></table></section>
 
-<section class="section"><h2>8. Metodología y limitaciones</h2><h3>Procedimiento</h3><p>El análisis se ejecutó localmente, sin conexión y en modo exclusivamente de lectura sobre el sistema de archivos accesible. La identificación se basa prioritariamente en firmas binarias y estructuras reconocibles, no únicamente en la extensión declarada. Cuando la opción correspondiente estuvo activa, se calcularon huellas criptográficas y se extrajeron metadatos técnicos.</p>
+<section class="section"><h2>8. Registro de auditoría</h2><table><thead><tr><th>Fecha</th><th>Evento</th><th>Detalle</th></tr></thead><tbody>${logs.length ? logs.map((item) => `<tr><td>${esc(formatDate(item.at))}</td><td>${esc(item.event)}</td><td>${esc(item.detail)}</td></tr>`).join("") : `<tr><td colspan="3" class="empty">No constan eventos de auditoría.</td></tr>`}</tbody></table></section>
+
+<section class="section"><h2>9. Metodología y limitaciones</h2><h3>Procedimiento</h3><p>El análisis se ejecutó localmente, sin conexión y en modo exclusivamente de lectura sobre el sistema de archivos accesible. La identificación se basa prioritariamente en firmas binarias y estructuras reconocibles, no únicamente en la extensión declarada. Cuando la opción correspondiente estuvo activa, se calcularon huellas criptográficas, se extrajeron metadatos técnicos y se comprobaron los flujos alternativos de datos (ADS).</p>
 <h3>Limitaciones declaradas</h3><div class="notice"><strong>Funciones no implementadas en esta versión</strong><ul>${NOT_IMPLEMENTED.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></div><p>Un estado de validación expresa únicamente el resultado de las comprobaciones estructurales disponibles. No sustituye una valoración pericial contextual ni demuestra por sí solo la procedencia o autenticidad del contenido.</p></section>
 </body></html>`;
 }
@@ -293,6 +303,7 @@ function buildJson(data) {
     application: { name: APP_NAME, version: APP_VERSION, engine: ENGINE_VERSION }, analysis: data.analysis,
     case: data.caseRow, locations: data.locations, exclusions: data.exclusions,
     statistics: parseJson(data.analysis.stats_json), files: data.files, errors: data.errors,
+    alternateDataStreams: data.ads || [],
     auditLog: data.logs, notImplemented: NOT_IMPLEMENTED,
   }, null, 2);
 }
