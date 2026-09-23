@@ -76,7 +76,13 @@ function collect(db, analysisId) {
   const files = db.all(`SELECT * FROM files WHERE analysis_id = ? ORDER BY detected_kind, path`, analysisId);
   const errors = db.all(`SELECT * FROM errors WHERE analysis_id = ? ORDER BY id`, analysisId);
   const logs = db.all(`SELECT * FROM logs WHERE analysis_id = ? ORDER BY id`, analysisId);
-  return { analysis, caseRow, locations, exclusions, files, errors, logs };
+  let ads = [];
+  try {
+    ads = db.all(`SELECT * FROM ads_streams WHERE analysis_id = ? ORDER BY file_path, stream_name`, analysisId);
+  } catch {
+    ads = [];
+  }
+  return { analysis, caseRow, locations, exclusions, files, errors, logs, ads };
 }
 
 const COLUMNS = [
