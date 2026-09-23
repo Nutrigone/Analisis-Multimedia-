@@ -496,6 +496,25 @@ class Orchestrator {
     };
 
     this._buffer.push(row);
+    if (adsCount) {
+      const at = nowIso();
+      for (const s of adsList) {
+        this._adsBuffer.push({
+          analysisId: this.analysisId,
+          filePath,
+          streamName: s.stream,
+          size: s.size,
+          detectedFormat: s.detectedFormat || null,
+          detectedKind: s.detectedKind || null,
+          mime: s.mime || null,
+          signatureHex: s.signatureHex || null,
+          sha256: s.sha256 || null,
+          observedAt: at,
+        });
+      }
+      this.stats.adsFiles++;
+      this.stats.adsStreams += adsCount;
+    }
     this.stats.filesAnalyzed++;
     this.stats.bytes += st.size;
     if (kind === "image") this.stats.images++;
