@@ -106,6 +106,9 @@ CREATE TABLE IF NOT EXISTS ads_streams (
   mime TEXT,
   signature_hex TEXT,
   sha256 TEXT,
+  zone_id TEXT,
+  zone_url TEXT,
+  text_preview TEXT,
   observed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_ads_analysis ON ads_streams(analysis_id);
