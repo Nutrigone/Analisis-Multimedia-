@@ -411,6 +411,20 @@ class Orchestrator {
           s.detectedFormat = "DESCONOCIDO";
           s.detectedKind = "desconocido";
         }
+
+        /* Zone.Identifier: marca de procedencia que Windows escribe al
+           descargar un archivo. Se transcribe literalmente, sin interpretar. */
+        if (/^zone\.identifier$/i.test(s.stream)) {
+          s.detectedFormat = "ZONE.IDENTIFIER";
+          s.detectedKind = "procedencia";
+          const txt = header.toString("utf8").replace(/\u0000/g, "");
+          s.textPreview = txt.trim().slice(0, 1000);
+          const zid = txt.match(/ZoneId\s*=\s*(\d+)/i);
+          const url = txt.match(/(?:HostUrl|ReferrerUrl)\s*=\s*(\S+)/i);
+          if (zid) s.zoneId = zid[1];
+          if (url) s.zoneUrl = url[1];
+        }
+
         if (options.sha256 && s.size > 0 && s.size <= 64 * 1024 * 1024) {
           const h = await hashFile(`${filePath}:${s.stream}`, ["sha256"]);
           s.sha256 = h.sha256;
