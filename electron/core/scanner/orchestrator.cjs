@@ -399,10 +399,24 @@ class Orchestrator {
     const ident = buildIdentification(filePath, detected, ext);
     const kind = detected ? detected.kind : null;
 
+    /* Flujos alternativos de datos (ADS). Comprobación de solo lectura.
+       null = NO DETERMINABLE (sistema no NTFS o PowerShell no disponible). */
+    let adsList = null;
+    if (options.ads) {
+      try {
+        adsList = await this.ads.fileStreams(filePath);
+      } catch (e) {
+        adsList = null;
+        this._pushError(filePath, "ADS", e.message);
+      }
+      if (adsList && adsList.length) await this._inspectStreams(filePath, adsList, options);
+    }
+    const adsCount = adsList ? adsList.length : 0;
+
     const wantImage = options.images && kind === "image";
     const wantVideo = options.videos && kind === "video";
     const relevant =
-      wantImage || wantVideo || kind === "audio" ||
+      wantImage || wantVideo || kind === "audio" || adsCount > 0 ||
       (options.mismatch && ident.mismatch) ||
       (options.noExtension && !ext && !!detected);
 
@@ -412,11 +426,11 @@ class Orchestrator {
     }
 
     const originInfo = classifyOrigin(filePath);
-    if (!options.caches && (originInfo.origin === "CACHE" || originInfo.origin === "ARTEFACTO")) {
+    if (!adsCount && !options.caches && (originInfo.origin === "CACHE" || originInfo.origin === "ARTEFACTO")) {
       this._tick();
       return;
     }
-    if (!options.thumbnails && originInfo.origin === "MINIATURA") {
+    if (!adsCount && !options.thumbnails && originInfo.origin === "MINIATURA") {
       this._tick();
       return;
     }
