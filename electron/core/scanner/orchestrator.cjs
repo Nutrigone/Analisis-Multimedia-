@@ -54,11 +54,13 @@ class Orchestrator {
     this.pauseRequested = false;
     this._resumeWaiters = [];
     this.attrs = new AttributeProvider();
+    this.ads = new AdsProvider();
     this.stats = this._emptyStats();
     this.options = resolveOptions({});
     this.currentPath = "";
     this._buffer = [];
     this._errBuffer = [];
+    this._adsBuffer = [];
     this._lastTick = 0;
   }
 
@@ -78,6 +80,8 @@ class Orchestrator {
       caches: 0,
       thumbnails: 0,
       duplicates: 0,
+      adsFiles: 0,
+      adsStreams: 0,
       errors: 0,
       bytes: 0,
       startedAt: null,
