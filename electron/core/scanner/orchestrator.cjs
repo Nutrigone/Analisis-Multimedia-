@@ -577,6 +577,9 @@ class Orchestrator {
           mime: s.mime || null,
           signatureHex: s.signatureHex || null,
           sha256: s.sha256 || null,
+          zoneId: s.zoneId || null,
+          zoneUrl: s.zoneUrl || null,
+          textPreview: s.textPreview || null,
           observedAt: at,
         });
       }
