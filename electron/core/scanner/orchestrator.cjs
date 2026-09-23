@@ -359,6 +359,15 @@ class Orchestrator {
         this._errBuffer.push({ analysisId: this.analysisId, path: "(base de datos)", type: "BD", message: e.message, at: nowIso() });
       }
     }
+    if (this._adsBuffer.length >= 200 || (force && this._adsBuffer.length)) {
+      const rows = this._adsBuffer;
+      this._adsBuffer = [];
+      try {
+        this.db.insertAdsBatch(rows);
+      } catch (e) {
+        this._errBuffer.push({ analysisId: this.analysisId, path: "(base de datos ADS)", type: "BD", message: e.message, at: nowIso() });
+      }
+    }
     if (this._errBuffer.length >= 100 || (force && this._errBuffer.length)) {
       const rows = this._errBuffer;
       this._errBuffer = [];
@@ -366,6 +375,35 @@ class Orchestrator {
         this.db.insertErrorsBatch(rows);
       } catch {
         /* noop */
+      }
+    }
+  }
+
+  /**
+   * Identifica el contenido de cada flujo alternativo leyendo su cabecera.
+   * No modifica el archivo ni sus atributos.
+   */
+  async _inspectStreams(filePath, streams, options) {
+    for (const s of streams) {
+      try {
+        const header = await readStreamHeader(filePath, s.stream, s.size);
+        if (!header.length) continue;
+        s.signatureHex = header.slice(0, 8).toString("hex");
+        const det = identify(header);
+        if (det) {
+          s.detectedFormat = det.format;
+          s.detectedKind = det.kind;
+          s.mime = det.mime;
+        } else {
+          s.detectedFormat = "DESCONOCIDO";
+          s.detectedKind = "desconocido";
+        }
+        if (options.sha256 && s.size > 0 && s.size <= 64 * 1024 * 1024) {
+          const h = await hashFile(`${filePath}:${s.stream}`, ["sha256"]);
+          s.sha256 = h.sha256;
+        }
+      } catch (e) {
+        this._pushError(`${filePath}:${s.stream}`, "ADS_LECTURA", e.message);
       }
     }
   }
