@@ -337,8 +337,17 @@ class Orchestrator {
       `UPDATE analyses SET finished_at=?, state=?, stats_json=?, integrity_hash=? WHERE id=?`,
       this.stats.finishedAt, finalState, JSON.stringify(this.stats), integrity, this.analysisId
     );
-    this._log(finalState, `Archivos analizados: ${this.stats.filesAnalyzed}. Errores: ${this.stats.errors}.`);
+    this._log(
+      finalState,
+      `Archivos analizados: ${this.stats.filesAnalyzed}. Errores: ${this.stats.errors}. ` +
+        (options.ads
+          ? this.ads.available
+            ? `Archivos con flujos alternativos (ADS): ${this.stats.adsFiles} (${this.stats.adsStreams} flujos).`
+            : "Comprobación de ADS NO DISPONIBLE en este sistema (requiere Windows/NTFS)."
+          : "Comprobación de ADS desactivada por el analista.")
+    );
     this.attrs.dispose();
+    this.ads.dispose();
     this._tick(true);
     this.emit("finished", this.status());
   }
