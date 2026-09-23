@@ -122,6 +122,7 @@ ipcMain.handle("data:queryFiles", (_e, q) => {
   if (q.onlyMismatch) where.push("mismatch = 1");
   if (q.onlyNoExtension) where.push("no_extension = 1");
   if (q.onlyHidden) where.push("hidden = 1");
+  if (q.onlyAds) where.push("ads_count > 0");
   if (q.minSize) { where.push("size >= ?"); args.push(Number(q.minSize)); }
   if (q.maxSize) { where.push("size <= ?"); args.push(Number(q.maxSize)); }
   if (q.from) { where.push("mtime >= ?"); args.push(q.from); }
