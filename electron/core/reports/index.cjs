@@ -93,7 +93,7 @@ const COLUMNS = [
   ["mismatch", "Discrepancia extensión/firma"], ["no_extension", "Sin extensión"], ["hidden", "Oculto"],
   ["system", "Sistema"], ["origin", "Origen"], ["ctime", "Creación"], ["mtime", "Modificación"],
   ["atime", "Último acceso"], ["width", "Ancho"], ["height", "Alto"], ["duration", "Duración (s)"],
-  ["sha256", "SHA-256"], ["sha1", "SHA-1"], ["md5", "MD5"], ["reason", "Motivo de identificación"],
+  ["sha256", "SHA-256"], ["sha1", "SHA-1"], ["md5", "MD5"], ["ads_count", "Flujos alternativos (ADS)"], ["reason", "Motivo de identificación"],
 ];
 
 const OPTION_LABELS = {
