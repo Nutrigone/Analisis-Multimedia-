@@ -1,4 +1,4 @@
-# OpenMedia Forensics
+# OpenMedia Forensics 
 
 Aplicación de escritorio forense para el análisis técnico y no destructivo de archivos multimedia en sistemas Windows. Permite localizar, identificar, clasificar y documentar imágenes y vídeos encontrados en unidades, particiones, carpetas o dispositivos externos.
 
