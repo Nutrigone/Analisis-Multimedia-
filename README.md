@@ -1,4 +1,4 @@
-# OpenMedia Forensics
+# Digital Forensics
 
 OpenMedia Forensics
 
