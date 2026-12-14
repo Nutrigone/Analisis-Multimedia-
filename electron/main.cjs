@@ -72,6 +72,7 @@ function createWindow() {
     minWidth: 1100,
     minHeight: 700,
     title: APP_NAME,
+    icon: path.join(__dirname, "..", "public", "favicon.ico"),
     backgroundColor: "#0b1220",
     autoHideMenuBar: true,
     webPreferences: {

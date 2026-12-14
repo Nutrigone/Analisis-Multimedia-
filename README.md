@@ -1,4 +1,8 @@
-﻿# OpenMedia Forensics
+<p align="center">
+  <img src="public/logo.png" alt="OpenMedia Forensics" width="160">
+</p>
+
+# OpenMedia Forensics
 
 Multimedia forensic analysis desktop application.
 
