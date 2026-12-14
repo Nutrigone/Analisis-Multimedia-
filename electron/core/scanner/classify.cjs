@@ -5,21 +5,42 @@ const { MULTIMEDIA_EXTENSIONS, GENERIC_EXTENSIONS } = require("../signatures/ind
 
 /** Rutas conocidas de Windows asociadas a cachés, miniaturas y papelera. */
 const CACHE_PATTERNS = [
-  { re: /\\Microsoft\\Windows\\Explorer\\thumbcache/i, origin: "MINIATURA", detail: "Caché de miniaturas del Explorador de Windows." },
-  { re: /(^|\\)thumbs\.db$/i, origin: "MINIATURA", detail: "Archivo Thumbs.db (caché de miniaturas)." },
-  { re: /(^|\\)ehthumbs(_vista)?\.db$/i, origin: "MINIATURA", detail: "Caché de miniaturas de Media Center." },
-  { re: /\\\$Recycle\.Bin\\/i, origin: "ARTEFACTO", detail: "Ubicación de la Papelera de reciclaje." },
+  {
+    re: /\\Microsoft\\Windows\\Explorer\\thumbcache/i,
+    origin: "MINIATURA",
+    detail: "Caché de miniaturas del Explorador de Windows.",
+  },
+  {
+    re: /(^|\\)thumbs\.db$/i,
+    origin: "MINIATURA",
+    detail: "Archivo Thumbs.db (caché de miniaturas).",
+  },
+  {
+    re: /(^|\\)ehthumbs(_vista)?\.db$/i,
+    origin: "MINIATURA",
+    detail: "Caché de miniaturas de Media Center.",
+  },
+  {
+    re: /\\\$Recycle\.Bin\\/i,
+    origin: "ARTEFACTO",
+    detail: "Ubicación de la Papelera de reciclaje.",
+  },
   { re: /\\INetCache\\/i, origin: "CACHE", detail: "Caché de Internet de Windows." },
   { re: /\\Cache(2)?\\/i, origin: "CACHE", detail: "Directorio de caché de aplicación." },
   { re: /\\Code Cache\\/i, origin: "CACHE", detail: "Caché de código de navegador/aplicación." },
   { re: /\\WebCache\\/i, origin: "CACHE", detail: "WebCache de Windows." },
-  { re: /\\AppData\\Local\\Temp\\/i, origin: "ARTEFACTO", detail: "Directorio temporal de usuario." },
+  {
+    re: /\\AppData\\Local\\Temp\\/i,
+    origin: "ARTEFACTO",
+    detail: "Directorio temporal de usuario.",
+  },
   { re: /\\Windows\\Temp\\/i, origin: "ARTEFACTO", detail: "Directorio temporal del sistema." },
   { re: /\\CrashDumps?\\/i, origin: "ARTEFACTO", detail: "Directorio de volcados." },
 ];
 
 function classifyOrigin(fullPath) {
-  for (const p of CACHE_PATTERNS) if (p.re.test(fullPath)) return { origin: p.origin, detail: p.detail };
+  for (const p of CACHE_PATTERNS)
+    if (p.re.test(fullPath)) return { origin: p.origin, detail: p.detail };
   return { origin: "ORIGINAL", detail: "Ubicación no asociada a cachés o artefactos conocidos." };
 }
 
@@ -48,7 +69,9 @@ function buildIdentification(filePath, detected, ext) {
   } else {
     mismatch = true;
     const generic = GENERIC_EXTENSIONS.has(extLower) ? " Se trata de una extensión genérica." : "";
-    const known = MULTIMEDIA_EXTENSIONS.has(extLower) ? "" : " La extensión declarada no corresponde a un formato multimedia conocido.";
+    const known = MULTIMEDIA_EXTENSIONS.has(extLower)
+      ? ""
+      : " La extensión declarada no corresponde a un formato multimedia conocido.";
     reason =
       `El archivo posee extensión .${extLower}, mientras que su firma binaria es compatible con ${detected.format} ` +
       `(${detected.mime}; extensión habitual: ${expected.map((e) => "." + e).join(", ")}).${generic}${known} ` +

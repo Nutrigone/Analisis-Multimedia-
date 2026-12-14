@@ -34,7 +34,14 @@ const EXIF_TAGS = {
   0x8825: "__gpsIFD",
 };
 
-const GPS_TAGS = { 1: "GPSLatitudeRef", 2: "GPSLatitude", 3: "GPSLongitudeRef", 4: "GPSLongitude", 5: "GPSAltitudeRef", 6: "GPSAltitude" };
+const GPS_TAGS = {
+  1: "GPSLatitudeRef",
+  2: "GPSLatitude",
+  3: "GPSLongitudeRef",
+  4: "GPSLongitude",
+  5: "GPSAltitudeRef",
+  6: "GPSAltitude",
+};
 
 function parseTiff(buf) {
   const out = {};
@@ -52,9 +59,15 @@ function parseTiff(buf) {
       if (pos + size > buf.length) return null;
     }
     try {
-      if (type === 2) return buf.toString("latin1", pos, pos + count).replace(/\0+$/, "").trim();
-      if (type === 3) return count === 1 ? u16(pos) : Array.from({ length: count }, (_, i) => u16(pos + i * 2));
-      if (type === 4) return count === 1 ? u32(pos) : Array.from({ length: count }, (_, i) => u32(pos + i * 4));
+      if (type === 2)
+        return buf
+          .toString("latin1", pos, pos + count)
+          .replace(/\0+$/, "")
+          .trim();
+      if (type === 3)
+        return count === 1 ? u16(pos) : Array.from({ length: count }, (_, i) => u16(pos + i * 2));
+      if (type === 4)
+        return count === 1 ? u32(pos) : Array.from({ length: count }, (_, i) => u32(pos + i * 4));
       if (type === 5 || type === 10) {
         const rat = (p) => {
           const n = type === 5 ? u32(p) : le ? buf.readInt32LE(p) : buf.readInt32BE(p);
@@ -63,7 +76,8 @@ function parseTiff(buf) {
         };
         return count === 1 ? rat(pos) : Array.from({ length: count }, (_, i) => rat(pos + i * 8));
       }
-      if (type === 1 || type === 7) return count === 1 ? buf[pos] : Array.from(buf.slice(pos, pos + count));
+      if (type === 1 || type === 7)
+        return count === 1 ? buf[pos] : Array.from(buf.slice(pos, pos + count));
     } catch {
       return null;
     }
@@ -141,27 +155,55 @@ async function jpegMetadata(fd, size) {
 async function pngMetadata(fd) {
   const buf = await readChunk(fd, 33, 0);
   if (buf.length < 24) return {};
-  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20), bitDepth: buf[24], dimensionsSource: "Chunk IHDR (PNG)", source: "PNG" };
+  return {
+    width: buf.readUInt32BE(16),
+    height: buf.readUInt32BE(20),
+    bitDepth: buf[24],
+    dimensionsSource: "Chunk IHDR (PNG)",
+    source: "PNG",
+  };
 }
 
 async function gifMetadata(fd) {
   const buf = await readChunk(fd, 10, 0);
   if (buf.length < 10) return {};
-  return { width: buf.readUInt16LE(6), height: buf.readUInt16LE(8), dimensionsSource: "Logical Screen Descriptor (GIF)", source: "GIF" };
+  return {
+    width: buf.readUInt16LE(6),
+    height: buf.readUInt16LE(8),
+    dimensionsSource: "Logical Screen Descriptor (GIF)",
+    source: "GIF",
+  };
 }
 
 async function bmpMetadata(fd) {
   const buf = await readChunk(fd, 26, 0);
   if (buf.length < 26) return {};
-  return { width: buf.readInt32LE(18), height: Math.abs(buf.readInt32LE(22)), dimensionsSource: "BITMAPINFOHEADER", source: "BMP" };
+  return {
+    width: buf.readInt32LE(18),
+    height: Math.abs(buf.readInt32LE(22)),
+    dimensionsSource: "BITMAPINFOHEADER",
+    source: "BMP",
+  };
 }
 
 async function webpMetadata(fd) {
   const buf = await readChunk(fd, 30, 0);
   if (buf.length < 30) return {};
   const chunk = buf.toString("latin1", 12, 16);
-  if (chunk === "VP8X") return { width: buf.readUIntLE(24, 3) + 1, height: buf.readUIntLE(27, 3) + 1, dimensionsSource: "VP8X (WEBP)", source: "WEBP" };
-  if (chunk === "VP8 ") return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff, dimensionsSource: "VP8 (WEBP)", source: "WEBP" };
+  if (chunk === "VP8X")
+    return {
+      width: buf.readUIntLE(24, 3) + 1,
+      height: buf.readUIntLE(27, 3) + 1,
+      dimensionsSource: "VP8X (WEBP)",
+      source: "WEBP",
+    };
+  if (chunk === "VP8 ")
+    return {
+      width: buf.readUInt16LE(26) & 0x3fff,
+      height: buf.readUInt16LE(28) & 0x3fff,
+      dimensionsSource: "VP8 (WEBP)",
+      source: "WEBP",
+    };
   return { source: "WEBP" };
 }
 
@@ -280,7 +322,8 @@ async function extractMetadata(filePath, detected, size) {
     if (f === "BMP") return await bmpMetadata(fd);
     if (f === "WEBP") return await webpMetadata(fd);
     if (f.startsWith("TIFF") || f.includes("RAW")) return await tiffMetadata(fd, size);
-    if (["MP4", "MOV", "M4V", "3GP", "3G2", "HEIC", "HEIF", "AVIF", "ISO-BMFF"].includes(f)) return await isoMetadata(fd, size);
+    if (["MP4", "MOV", "M4V", "3GP", "3G2", "HEIC", "HEIF", "AVIF", "ISO-BMFF"].includes(f))
+      return await isoMetadata(fd, size);
     if (f === "AVI") return await riffAviMetadata(fd, size);
     return { source: "No disponible para este formato" };
   } catch (e) {

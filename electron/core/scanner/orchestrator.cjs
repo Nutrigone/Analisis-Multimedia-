@@ -48,7 +48,7 @@ class Orchestrator {
   constructor(db, emit) {
     this.db = db;
     this.emit = emit || (() => {});
-    this.state = "INACTIVO"; // INACTIVO|EJECUTANDO|PAUSADO|CANCELADO|FINALIZADO
+    this.state = "INACTIVO"; // INACTIVO|EJECUTANDO|PAUSADO|CANCELADO|FINALIZADO|ERROR
     this.analysisId = null;
     this.cancelRequested = false;
     this.pauseRequested = false;
@@ -162,24 +162,47 @@ class Orchestrator {
    *          locations:{path:string,kind?:string}[], options?:object}} params
    */
   async start(params) {
-    if (this.state === "EJECUTANDO" || this.state === "PAUSADO") throw new Error("Ya hay un análisis en curso.");
+    if (this.state === "EJECUTANDO" || this.state === "PAUSADO")
+      throw new Error("Ya hay un análisis en curso.");
     const options = resolveOptions(params.options);
+    // A previous failed run may have retained uncommitted batches in memory.
+    // They belong to that failed analysis and must never leak into a new one.
+    this._buffer = [];
+    this._errBuffer = [];
+    this._adsBuffer = [];
     const analysisId = crypto.randomUUID();
 
     this.db.run(
       `INSERT INTO cases (case_ref, evidence_ref, analyst, notes, created_at) VALUES (?,?,?,?,?)`,
-      params.caseRef || "", params.evidenceRef || "", params.analyst || "", params.notes || "", nowIso()
+      params.caseRef || "",
+      params.evidenceRef || "",
+      params.analyst || "",
+      params.notes || "",
+      nowIso(),
     );
     const caseRow = this.db.get(`SELECT id FROM cases ORDER BY id DESC LIMIT 1`);
 
     this.db.run(
       `INSERT INTO analyses (id,case_id,started_at,state,mode,options_json,app_version,engine_version,system_json,stats_json)
        VALUES (?,?,?,?,?,?,?,?,?,?)`,
-      analysisId, caseRow.id, nowIso(), "EJECUTANDO", options.mode, JSON.stringify(options),
-      APP_VERSION, ENGINE_VERSION, JSON.stringify(systemInfo()), JSON.stringify(this._emptyStats())
+      analysisId,
+      caseRow.id,
+      nowIso(),
+      "EJECUTANDO",
+      options.mode,
+      JSON.stringify(options),
+      APP_VERSION,
+      ENGINE_VERSION,
+      JSON.stringify(systemInfo()),
+      JSON.stringify(this._emptyStats()),
     );
     for (const loc of params.locations) {
-      this.db.run(`INSERT INTO locations (analysis_id,path,kind) VALUES (?,?,?)`, analysisId, loc.path, loc.kind || "CARPETA");
+      this.db.run(
+        `INSERT INTO locations (analysis_id,path,kind) VALUES (?,?,?)`,
+        analysisId,
+        loc.path,
+        loc.kind || "CARPETA",
+      );
     }
     for (const ex of options.exclusions || []) {
       this.db.run(`INSERT INTO exclusions (analysis_id,path) VALUES (?,?)`, analysisId, ex);
@@ -195,27 +218,32 @@ class Orchestrator {
     this._log(
       "INICIO",
       `Modo ${options.mode}. Ubicaciones: ${params.locations.map((l) => l.path).join(" | ")}. ` +
-        `Palabra clave: ${options.keyword ? String(options.keyword) : "(sin filtro; se examina todo)"}`
+        `Palabra clave: ${options.keyword ? String(options.keyword) : "(sin filtro; se examina todo)"}`,
     );
     this._tick(true);
 
-    this._run(params.locations.map((l) => l.path), options, new Set()).catch((e) => {
-      this._log("ERROR", e.message);
-      this.state = "FINALIZADO";
-      this._tick(true);
-    });
+    this._run(
+      params.locations.map((l) => l.path),
+      options,
+      new Set(),
+    ).catch((e) => this._failRun(e));
 
     return { analysisId };
   }
 
   /** Reanuda un análisis interrumpido saltando los archivos ya registrados. */
   async resumeAnalysis(analysisId) {
-    if (this.state === "EJECUTANDO" || this.state === "PAUSADO") throw new Error("Ya hay un análisis en curso.");
+    if (this.state === "EJECUTANDO" || this.state === "PAUSADO")
+      throw new Error("Ya hay un análisis en curso.");
     const row = this.db.get(`SELECT * FROM analyses WHERE id = ?`, analysisId);
     if (!row) throw new Error("Análisis no encontrado.");
     const options = resolveOptions(JSON.parse(row.options_json || "{}"));
-    const locations = this.db.all(`SELECT path FROM locations WHERE analysis_id = ?`, analysisId).map((r) => r.path);
-    const done = new Set(this.db.all(`SELECT path FROM files WHERE analysis_id = ?`, analysisId).map((r) => r.path));
+    const locations = this.db
+      .all(`SELECT path FROM locations WHERE analysis_id = ?`, analysisId)
+      .map((r) => r.path);
+    const done = new Set(
+      this.db.all(`SELECT path FROM files WHERE analysis_id = ?`, analysisId).map((r) => r.path),
+    );
 
     this.analysisId = analysisId;
     this.options = options;
@@ -229,28 +257,83 @@ class Orchestrator {
     this._log("REANUDACION", `Se reanuda el análisis. Archivos ya registrados: ${done.size}.`);
     this._tick(true);
 
-    this._run(locations, options, done).catch((e) => {
-      this._log("ERROR", e.message);
-      this.state = "FINALIZADO";
-      this._tick(true);
-    });
+    this._run(locations, options, done).catch((e) => this._failRun(e));
     return { analysisId };
   }
 
+  _failRun(error) {
+    const message = error instanceof Error ? error.message : String(error);
+    this.cancelRequested = true;
+    this.pauseRequested = false;
+    const waiters = this._resumeWaiters;
+    this._resumeWaiters = [];
+    waiters.forEach((resolve) => resolve());
+
+    this.state = "ERROR";
+    this.currentPath = "";
+    this.stats.finishedAt = nowIso();
+    this.stats.errors++;
+    this._errBuffer.push({
+      analysisId: this.analysisId,
+      path: "(análisis)",
+      type: "ERROR_EJECUCION",
+      message,
+      at: this.stats.finishedAt,
+    });
+    try {
+      this._flush(true);
+    } catch {
+      // Preserve the remaining in-memory batches; the DB may still be unavailable.
+    }
+
+    // Persist an explicit failure state. Never reuse FINALIZADO or retain a
+    // manifest digest when the run did not complete successfully.
+    try {
+      this.db.run(
+        `UPDATE analyses SET finished_at=?, state=?, stats_json=?, integrity_hash=NULL WHERE id=?`,
+        this.stats.finishedAt,
+        "ERROR",
+        JSON.stringify(this.stats),
+        this.analysisId,
+      );
+    } catch {
+      // The database itself may be the source of the failure; keep ERROR in memory.
+    }
+    this._log("ERROR", message);
+    try {
+      this.attrs.dispose();
+    } catch {
+      /* noop */
+    }
+    try {
+      this.ads.dispose();
+    } catch {
+      /* noop */
+    }
+    this._tick(true);
+    this.emit("finished", this.status());
+  }
+
   async _run(roots, options, alreadyDone) {
-    const concurrency = options.threads && options.threads > 0 ? options.threads : Math.max(2, Math.min(8, os.cpus().length));
+    const concurrency =
+      options.threads && options.threads > 0
+        ? options.threads
+        : Math.max(2, Math.min(8, os.cpus().length));
     const queue = [];
     let queueDone = false;
-    let active = 0;
 
-    const excluded = (p) => (options.exclusions || []).some((ex) => ex && p.toLowerCase().startsWith(String(ex).toLowerCase()));
+    const excluded = (p) =>
+      (options.exclusions || []).some(
+        (ex) => ex && p.toLowerCase().startsWith(String(ex).toLowerCase()),
+      );
 
     // Filtro por palabra clave sobre la ruta completa. Vacío = se examina todo.
     const keywords = String(options.keyword || "")
       .split(/[,;\n]+/)
       .map((k) => k.trim().toLowerCase())
       .filter(Boolean);
-    const matchesKeyword = (p) => !keywords.length || keywords.some((k) => p.toLowerCase().includes(k));
+    const matchesKeyword = (p) =>
+      !keywords.length || keywords.some((k) => p.toLowerCase().includes(k));
 
     const walk = async (dir) => {
       if (this.cancelRequested) return;
@@ -278,13 +361,13 @@ class Orchestrator {
             continue;
           }
           queue.push(full);
-          while (queue.length > 5000 && !this.cancelRequested) await new Promise((r) => setTimeout(r, 20));
+          while (queue.length > 5000 && !this.cancelRequested)
+            await new Promise((r) => setTimeout(r, 20));
         }
       }
     };
 
     const worker = async () => {
-      active++;
       while (!this.cancelRequested) {
         await this._gate();
         const file = queue.shift();
@@ -295,51 +378,87 @@ class Orchestrator {
         }
         try {
           await this._processFile(file, options);
-        } finally {
           this.stats.filesProcessed++;
+        } catch (error) {
+          this.cancelRequested = true;
+          this.pauseRequested = false;
+          const waiters = this._resumeWaiters;
+          this._resumeWaiters = [];
+          waiters.forEach((resolve) => resolve());
+          throw error;
+        } finally {
           this._tick();
         }
       }
-      active--;
     };
 
     const walker = (async () => {
-      for (const root of roots) {
-        if (this.cancelRequested) break;
-        try {
-          const st = await fsp.stat(root);
-          if (st.isDirectory()) await walk(root);
-          else if (matchesKeyword(root)) {
-            this.stats.filesSeen++;
-            if (alreadyDone.has(root)) this.stats.filesProcessed++;
-            else queue.push(root);
+      try {
+        for (const root of roots) {
+          if (this.cancelRequested) break;
+          try {
+            const st = await fsp.stat(root);
+            if (st.isDirectory()) await walk(root);
+            else if (matchesKeyword(root)) {
+              this.stats.filesSeen++;
+              if (alreadyDone.has(root)) this.stats.filesProcessed++;
+              else queue.push(root);
+            }
+          } catch (e) {
+            this._pushError(root, "UBICACION_NO_DISPONIBLE", e.message);
           }
-        } catch (e) {
-          this._pushError(root, "UBICACION_NO_DISPONIBLE", e.message);
         }
+      } finally {
+        queueDone = true;
       }
-      queueDone = true;
     })();
 
     const workers = Array.from({ length: concurrency }, () => worker());
-    await walker;
-    await Promise.all(workers);
+    const settled = await Promise.allSettled([walker, ...workers]);
+    const failedTask = settled.find((result) => result.status === "rejected");
+    if (failedTask) throw failedTask.reason;
 
     this._flush(true);
     if (options.duplicates) this._computeDuplicates();
 
     this.stats.finishedAt = nowIso();
     const finalState = this.cancelRequested ? "CANCELADO" : "FINALIZADO";
+    if (finalState === "FINALIZADO" && this.stats.filesProcessed !== this.stats.filesSeen) {
+      throw new Error(
+        `Recuento inconsistente: ${this.stats.filesProcessed} procesados de ${this.stats.filesSeen} encontrados.`,
+      );
+    }
     this.state = finalState;
-    if (finalState === "FINALIZADO") this.stats.filesProcessed = this.stats.filesSeen;
     this.currentPath = "";
+    // This is a digest of the persisted analysis-record manifest, not a
+    // cryptographic proof of every source file. Files without a stored SHA-256
+    // remain explicitly unverified at content level.
+    const manifestRows = this.db.all(
+      `SELECT path,size,sha256,sha1,md5,detected_format,detected_kind,validation,
+              validation_detail,mismatch,no_extension,mtime,ctime,scanned_at,
+              ads_count,ads_bytes,ads_checked
+       FROM files WHERE analysis_id = ? ORDER BY path`,
+      this.analysisId,
+    );
+    const manifest = {
+      version: 2,
+      analysisId: this.analysisId,
+      options,
+      stats: this.stats,
+      records: manifestRows,
+    };
     const integrity = crypto
       .createHash("sha256")
-      .update(this.analysisId + JSON.stringify(this.stats) + JSON.stringify(options))
+      .update("OPENMEDIA-RECORD-MANIFEST-V2\\0", "utf8")
+      .update(JSON.stringify(manifest), "utf8")
       .digest("hex");
     this.db.run(
       `UPDATE analyses SET finished_at=?, state=?, stats_json=?, integrity_hash=? WHERE id=?`,
-      this.stats.finishedAt, finalState, JSON.stringify(this.stats), integrity, this.analysisId
+      this.stats.finishedAt,
+      finalState,
+      JSON.stringify(this.stats),
+      integrity,
+      this.analysisId,
     );
     this._log(
       finalState,
@@ -348,7 +467,7 @@ class Orchestrator {
           ? this.ads.available
             ? `Archivos con flujos alternativos (ADS): ${this.stats.adsFiles} (${this.stats.adsStreams} flujos).`
             : "Comprobación de ADS NO DISPONIBLE en este sistema (requiere Windows/NTFS)."
-          : "Comprobación de ADS desactivada por el analista.")
+          : "Comprobación de ADS desactivada por el analista."),
     );
     this.attrs.dispose();
     this.ads.dispose();
@@ -363,33 +482,17 @@ class Orchestrator {
   }
 
   _flush(force) {
-    if (this._buffer.length >= 200 || (force && this._buffer.length)) {
-      const rows = this._buffer;
-      this._buffer = [];
-      try {
-        this.db.insertFilesBatch(rows);
-      } catch (e) {
-        this._errBuffer.push({ analysisId: this.analysisId, path: "(base de datos)", type: "BD", message: e.message, at: nowIso() });
-      }
-    }
-    if (this._adsBuffer.length >= 200 || (force && this._adsBuffer.length)) {
-      const rows = this._adsBuffer;
-      this._adsBuffer = [];
-      try {
-        this.db.insertAdsBatch(rows);
-      } catch (e) {
-        this._errBuffer.push({ analysisId: this.analysisId, path: "(base de datos ADS)", type: "BD", message: e.message, at: nowIso() });
-      }
-    }
-    if (this._errBuffer.length >= 100 || (force && this._errBuffer.length)) {
-      const rows = this._errBuffer;
-      this._errBuffer = [];
-      try {
-        this.db.insertErrorsBatch(rows);
-      } catch {
-        /* noop */
-      }
-    }
+    const flushBatch = (buffer, insert, threshold) => {
+      if (!(buffer.length >= threshold || (force && buffer.length))) return;
+      const rows = buffer.slice();
+      // Keep rows in memory until SQLite confirms the whole transaction.
+      insert(rows);
+      buffer.splice(0, rows.length);
+    };
+
+    flushBatch(this._buffer, (rows) => this.db.insertFilesBatch(rows), 200);
+    flushBatch(this._adsBuffer, (rows) => this.db.insertAdsBatch(rows), 200);
+    flushBatch(this._errBuffer, (rows) => this.db.insertErrorsBatch(rows), 100);
   }
 
   /**
@@ -481,7 +584,10 @@ class Orchestrator {
     const wantImage = options.images && kind === "image";
     const wantVideo = options.videos && kind === "video";
     const relevant =
-      wantImage || wantVideo || kind === "audio" || adsCount > 0 ||
+      wantImage ||
+      wantVideo ||
+      kind === "audio" ||
+      adsCount > 0 ||
       (options.mismatch && ident.mismatch) ||
       (options.noExtension && !ext && !!detected);
 
@@ -491,7 +597,11 @@ class Orchestrator {
     }
 
     const originInfo = classifyOrigin(filePath);
-    if (!adsCount && !options.caches && (originInfo.origin === "CACHE" || originInfo.origin === "ARTEFACTO")) {
+    if (
+      !adsCount &&
+      !options.caches &&
+      (originInfo.origin === "CACHE" || originInfo.origin === "ARTEFACTO")
+    ) {
       this._tick();
       return;
     }
@@ -510,7 +620,8 @@ class Orchestrator {
     }
 
     let validation = { state: "NO_VALIDABLE", detail: "Validación estructural desactivada." };
-    if (options.mode === "COMPLETO") validation = await validateStructure(filePath, detected, st.size);
+    if (options.mode === "COMPLETO")
+      validation = await validateStructure(filePath, detected, st.size);
 
     let meta = null;
     if (options.metadata && detected) {
@@ -617,15 +728,11 @@ class Orchestrator {
   }
 
   _computeDuplicates() {
-    try {
-      const rows = this.db.all(
-        `SELECT sha256, COUNT(*) c FROM files WHERE analysis_id = ? AND sha256 IS NOT NULL GROUP BY sha256 HAVING c > 1`,
-        this.analysisId
-      );
-      this.stats.duplicates = rows.reduce((a, r) => a + r.c, 0);
-    } catch {
-      /* noop */
-    }
+    const rows = this.db.all(
+      `SELECT sha256, COUNT(*) c FROM files WHERE analysis_id = ? AND sha256 IS NOT NULL GROUP BY sha256 HAVING c > 1`,
+      this.analysisId,
+    );
+    this.stats.duplicates = rows.reduce((a, r) => a + r.c, 0);
   }
 }
 

@@ -154,8 +154,12 @@ class Database {
         no_extension,hidden,system,read_only,archive,attrs_available,ctime,mtime,atime,sha256,sha1,md5,hashed_at,
         origin,width,height,duration,metadata_json,scanned_at,ads_count,ads_bytes,ads_checked)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-    this._insertError = this.db.prepare(`INSERT INTO errors (analysis_id,path,type,message,at) VALUES (?,?,?,?,?)`);
-    this._insertLog = this.db.prepare(`INSERT INTO logs (analysis_id,at,event,detail) VALUES (?,?,?,?)`);
+    this._insertError = this.db.prepare(
+      `INSERT INTO errors (analysis_id,path,type,message,at) VALUES (?,?,?,?,?)`,
+    );
+    this._insertLog = this.db.prepare(
+      `INSERT INTO logs (analysis_id,at,event,detail) VALUES (?,?,?,?)`,
+    );
     this._insertAds = this.db.prepare(`
       INSERT INTO ads_streams (analysis_id,file_path,stream_name,size,detected_format,detected_kind,mime,signature_hex,sha256,zone_id,zone_url,text_preview,observed_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
@@ -164,7 +168,12 @@ class Database {
   /** Añade columnas nuevas a bases de datos creadas por versiones anteriores. */
   _migrate() {
     try {
-      const cols = new Set(this.db.prepare(`PRAGMA table_info(files)`).all().map((c) => c.name));
+      const cols = new Set(
+        this.db
+          .prepare(`PRAGMA table_info(files)`)
+          .all()
+          .map((c) => c.name),
+      );
       const add = [
         ["ads_count", "INTEGER DEFAULT 0"],
         ["ads_bytes", "INTEGER DEFAULT 0"],
@@ -212,17 +221,45 @@ class Database {
     this.transaction(() => {
       for (const r of rows) {
         this._insertFile.run(
-          r.analysisId, r.path, r.directory, r.name, r.extension, r.size, r.declaredType, r.detectedFormat,
-          r.detectedKind, r.mime, r.container, r.signatureHex, r.signatureOffset, r.validation, r.validationDetail,
-          r.reason, r.mismatch ? 1 : 0, r.noExtension ? 1 : 0,
+          r.analysisId,
+          r.path,
+          r.directory,
+          r.name,
+          r.extension,
+          r.size,
+          r.declaredType,
+          r.detectedFormat,
+          r.detectedKind,
+          r.mime,
+          r.container,
+          r.signatureHex,
+          r.signatureOffset,
+          r.validation,
+          r.validationDetail,
+          r.reason,
+          r.mismatch ? 1 : 0,
+          r.noExtension ? 1 : 0,
           r.hidden === null ? null : r.hidden ? 1 : 0,
           r.system === null ? null : r.system ? 1 : 0,
           r.readOnly === null ? null : r.readOnly ? 1 : 0,
           r.archive === null ? null : r.archive ? 1 : 0,
           r.attrsAvailable ? 1 : 0,
-          r.ctime, r.mtime, r.atime, r.sha256, r.sha1, r.md5, r.hashedAt, r.origin,
-          r.width ?? null, r.height ?? null, r.duration ?? null, r.metadataJson, r.scannedAt,
-          r.adsCount ?? 0, r.adsBytes ?? 0, r.adsChecked ? 1 : 0
+          r.ctime,
+          r.mtime,
+          r.atime,
+          r.sha256,
+          r.sha1,
+          r.md5,
+          r.hashedAt,
+          r.origin,
+          r.width ?? null,
+          r.height ?? null,
+          r.duration ?? null,
+          r.metadataJson,
+          r.scannedAt,
+          r.adsCount ?? 0,
+          r.adsBytes ?? 0,
+          r.adsChecked ? 1 : 0,
         );
       }
     });
@@ -233,15 +270,23 @@ class Database {
     this.transaction(() => {
       for (const r of rows) {
         this._insertAds.run(
-          r.analysisId, r.filePath, r.streamName, r.size ?? 0,
-          r.detectedFormat ?? null, r.detectedKind ?? null, r.mime ?? null,
-          r.signatureHex ?? null, r.sha256 ?? null,
-          r.zoneId ?? null, r.zoneUrl ?? null, r.textPreview ?? null, r.observedAt
+          r.analysisId,
+          r.filePath,
+          r.streamName,
+          r.size ?? 0,
+          r.detectedFormat ?? null,
+          r.detectedKind ?? null,
+          r.mime ?? null,
+          r.signatureHex ?? null,
+          r.sha256 ?? null,
+          r.zoneId ?? null,
+          r.zoneUrl ?? null,
+          r.textPreview ?? null,
+          r.observedAt,
         );
       }
     });
   }
-
 
   insertErrorsBatch(rows) {
     if (!rows.length) return;
@@ -251,7 +296,12 @@ class Database {
   }
 
   log(analysisId, event, detail) {
-    this._insertLog.run(analysisId, new Date().toISOString(), event, detail == null ? null : String(detail));
+    this._insertLog.run(
+      analysisId,
+      new Date().toISOString(),
+      event,
+      detail == null ? null : String(detail),
+    );
   }
 
   close() {

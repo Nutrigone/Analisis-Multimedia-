@@ -1,151 +1,147 @@
-# OpenMedia Forensics 
+﻿# OpenMedia Forensics
 
-Aplicación de escritorio forense para el análisis técnico y no destructivo de archivos multimedia en sistemas Windows. Permite localizar, identificar, clasificar y documentar imágenes y vídeos encontrados en unidades, particiones, carpetas o dispositivos externos.
+Multimedia forensic analysis desktop application.
 
-Está diseñada como una herramienta de apoyo a investigaciones digitales y periciales, con especial atención a la trazabilidad, la lectura exclusiva de las evidencias y la generación de resultados verificables.
+![License](https://img.shields.io/badge/license-MIT-green)
+![Platform](https://img.shields.io/badge/platform-Windows-blue)
+![Node.js](https://img.shields.io/badge/Node.js-24-green)
+![Electron](https://img.shields.io/badge/Electron-44-blue)
 
-## Propósito
+[English](#english) | [Español](#español)
 
-La aplicación sirve para examinar el contenido multimedia de un equipo sin modificar los archivos originales ni alterar sus atributos o marcas temporales.
+## English
 
-No sustituye el criterio de un analista ni determina autoría, intencionalidad o licitud de los contenidos. Los resultados deben interpretarse como hechos técnicos observables.
+### Overview
 
-## Capacidades principales
+OpenMedia Forensics is an open-source desktop application designed to assist digital forensic analysts in identifying, classifying and documenting multimedia files through local analysis.
 
-- Análisis de unidades, particiones, carpetas y discos externos.
-- Recorrido recursivo en modo exclusivamente lectura.
-- Identificación de archivos por firma binaria y magic bytes.
-- Comparación entre la extensión declarada y el formato realmente detectado.
-- Detección de archivos sin extensión o con extensiones incompatibles.
-- Validación estructural básica de formatos compatibles.
-- Extracción de metadatos técnicos de imágenes y vídeos cuando están disponibles.
-- Cálculo de huellas SHA-256 y, opcionalmente, SHA-1 y MD5.
-- Detección de duplicados exactos mediante SHA-256.
-- Clasificación de archivos como originales, cachés, miniaturas o artefactos.
-- Identificación de archivos ocultos y atributos del sistema de archivos.
-- Búsqueda y filtrado por tipo, formato, origen, validación, ruta, tamaño y fechas.
-- Galería de resultados con vista de miniaturas y vista tabular.
-- Historial local de análisis y registro de auditoría.
-- Generación de informes desde la aplicación de escritorio.
-- Pausa, reanudación y cancelación de análisis.
+### Features
 
-## Identificación técnica
+- Binary signature identification.
+- File extension mismatch detection.
+- Basic structural validation.
+- Technical metadata extraction.
+- SHA-256, SHA-1 and MD5 hashing.
+- Duplicate detection using SHA-256.
+- Windows NTFS Alternate Data Streams inspection.
+- Multimedia gallery and statistical visualization.
+- Local SQLite analysis history.
+- Pause, resume and cancellation.
+- PDF, HTML, CSV and JSON reports.
+- Local audit logs.
 
-El programa no depende únicamente de la extensión del nombre. Por ejemplo, un archivo llamado `foto.pdf` puede contener una firma JPEG y será descrito como una imagen JPEG con una discrepancia entre extensión y contenido.
+### Technology Stack
 
-Los estados estructurales utilizados son:
+- Electron
+- React
+- TypeScript
+- Vite
+- Node.js
+- SQLite
 
-- `VALIDO`
-- `PARCIALMENTE_VALIDO`
-- `POSIBLEMENTE_CORRUPTO`
-- `NO_VALIDABLE`
+### Installation
 
-Una coincidencia o discrepancia técnica nunca se presenta como prueba de que alguien haya cambiado deliberadamente un nombre o una extensión.
+Requirements: Windows, Node.js 24, npm and Git.
 
-## Funcionamiento seguro
+    git clone https://github.com/Nutrigone/Analisis-Multimedia-.git
+    cd Analisis-Multimedia-
+    npm ci
+    npm run build:desktop
+    npm run start:desktop
 
-La aplicación está orientada a preservar la evidencia:
+### Development and Testing
 
-- No modifica ni elimina archivos originales.
-- No cambia nombres, extensiones o atributos.
-- No escribe sobre la unidad analizada.
-- No modifica marcas temporales.
-- No mueve ni renombra archivos.
-- Guarda resultados y registros en una ubicación local independiente.
-- Puede registrarse una auditoría de las operaciones realizadas.
+    npm run lint
+    npm run typecheck
+    npm test
+    npm run build:desktop
 
-Además, el modo forense está previsto para funcionar sin conexión de red y sin enviar archivos, metadatos, hashes o resultados a servicios externos.
+### Security and Forensic Limitations
 
-## Interfaz y navegación
+The application is designed for local, read-only analysis.
 
-La interfaz incluye las siguientes áreas:
+It is not a certified forensic acquisition tool. Reading files may affect filesystem access timestamps depending on the operating system and filesystem configuration.
 
-- **Menú principal:** resumen del estado y acceso rápido a las funciones.
-- **Nuevo análisis:** selección de ubicaciones, datos del atestado y opciones de análisis.
-- **Progreso:** estado, estadísticas y control del análisis en ejecución.
-- **Gráficas:** distribución por tipo de archivo y formato detectado.
-- **Galería y resultados:** búsqueda, filtros, detalles y clasificación de archivos.
-- **Historial:** análisis registrados y registro de auditoría.
-- **Configuración:** opciones predeterminadas de análisis.
-- **Ayuda y limitaciones:** metodología y funciones no disponibles.
+Independent validation and appropriate evidence preservation procedures are required for professional or judicial use.
 
-Cada caso puede vincularse con una referencia de atestado, una referencia de evidencia, el analista responsable y observaciones operativas.
+### Current Limitations
 
-## Información registrada
+- Complete analysis manifest verification is pending.
+- Digital signatures are not implemented.
+- Unexpected shutdown recovery requires further testing.
+- NTFS ADS functionality requires additional validation.
+- Unallocated space recovery is not supported.
+- Perceptual hashing is not implemented.
 
-Para cada archivo detectado pueden mostrarse:
+### Roadmap
 
-- Ruta y nombre.
-- Tamaño y extensión declarada.
-- Formato y tipo detectados.
-- Tipo MIME.
-- Validación estructural.
-- Origen técnico: original, caché, miniatura o artefacto.
-- Atributos disponibles del sistema de archivos.
-- Marcas temporales y su origen.
-- Dimensiones o duración cuando puedan extraerse.
-- Metadatos técnicos disponibles.
-- SHA-256 y otros hashes opcionales.
-- Registros de duplicados exactos.
+- Expanded automated regression tests.
+- Evidence hash verification.
+- Complete analysis manifest verification.
+- Improved recovery and error handling.
+- Digital report signatures.
+- Additional multimedia format support.
+- Improved documentation and accessibility.
 
-Los atributos o metadatos no disponibles se indican claramente como no disponibles; no se realizan estimaciones.
+## Español
 
-## Modos de ejecución
+### Descripción
 
-- **Modo rápido:** identificación y cálculo de huellas.
-- **Modo completo:** identificación, validación estructural y extracción de metadatos.
+OpenMedia Forensics es una aplicación de escritorio de código abierto destinada a facilitar la identificación, clasificación y documentación técnica de archivos multimedia en investigaciones digitales.
 
-En previsualización web, la aplicación utiliza datos ficticios claramente identificados como demostración. El análisis real requiere ejecutar la aplicación de escritorio.
+### Funcionalidades
 
-## Arquitectura
+- Identificación mediante firmas binarias.
+- Detección de discrepancias entre extensión y contenido.
+- Validación estructural básica.
+- Extracción de metadatos técnicos.
+- Cálculo de SHA-256, SHA-1 y MD5.
+- Detección de duplicados.
+- Inspección de flujos alternativos NTFS (ADS).
+- Galería multimedia y gráficas.
+- Historial local mediante SQLite.
+- Pausa, reanudación y cancelación.
+- Informes PDF, HTML, CSV y JSON.
+- Registro local de auditoría.
 
-El proyecto utiliza:
+### Instalación
 
-- TanStack Start y React para la interfaz web.
-- Vite para el desarrollo y la generación de la aplicación.
-- Electron para el motor local de escritorio y el acceso al sistema de archivos.
-- IPC local para la comunicación entre interfaz y motor.
-- SQLite para el almacenamiento local de análisis, archivos y registros.
+    git clone https://github.com/Nutrigone/Analisis-Multimedia-.git
+    cd Analisis-Multimedia-
+    npm ci
+    npm run build:desktop
+    npm run start:desktop
 
-La interfaz y el motor están separados: la interfaz consulta resultados y controla la ejecución, mientras el motor realiza el recorrido y análisis de las evidencias.
+### Pruebas y desarrollo
 
-## Distribución
+    npm run lint
+    npm run typecheck
+    npm test
+    npm run build:desktop
 
-El proyecto dispone de scripts para ejecutar la versión web y generar una versión de escritorio con Electron:
+### Limitaciones forenses
 
-```bash
-npm install
-npm run dev
-npm run build
-npm run build:desktop
-npm run start:desktop
-```
+La aplicación está diseñada para trabajar localmente en modo lectura, pero no constituye una herramienta certificada de adquisición forense.
 
-También se puede utilizar Bun si está configurado en el entorno de desarrollo.
+La lectura puede afectar a las marcas de último acceso según el sistema operativo y la configuración del sistema de archivos.
 
-## Limitaciones actuales
+Los resultados requieren validación independiente y procedimientos adecuados de conservación de evidencias.
 
-Esta versión no incluye todavía:
+La verificación completa del manifiesto, la firma digital de informes y las pruebas avanzadas de recuperación están pendientes.
 
-- Alternate Data Streams (ADS).
-- Hashes perceptuales y detección de similitud visual.
-- Recuperación de espacio no asignado.
-- Comparación entre distintos análisis.
-- Firma digital criptográfica de informes.
-- Generación de paquetes completos de análisis.
+## Contributing / Contribuciones
 
-Estas funciones no deben considerarse parte de las capacidades disponibles hasta que estén implementadas y documentadas.
+Contributions, bug reports and technical feedback are welcome.
 
-## Consideraciones de uso
+- [Contribution guidelines](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [Changelog](CHANGELOG.md)
+- [Issue tracker](https://github.com/Nutrigone/Analisis-Multimedia-/issues)
 
-La aplicación está pensada para entornos profesionales y requiere que el operador:
+Never include real forensic evidence or sensitive case information in public contributions.
 
-- Defina correctamente las ubicaciones que desea analizar.
-- Identifique el atestado, la evidencia y el analista responsable.
-- Revise la procedencia de cachés, miniaturas y artefactos.
-- Interprete los metadatos como datos técnicos, no como certezas temporales o autorales.
-- Verifique los resultados mediante la trazabilidad y las huellas generadas.
+## License / Licencia
 
-## Licencia
+MIT License. See [LICENSE](LICENSE).
 
-Este repositorio no incluye actualmente un archivo de licencia establecido.
+Copyright (c) 2026 Francis Gonedo.

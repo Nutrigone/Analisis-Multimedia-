@@ -20,6 +20,6 @@ export default defineConfig({
     target: "chrome120",
     assetsInlineLimit: 100000000,
     cssCodeSplit: false,
-    rollupOptions: { output: { inlineDynamicImports: true } },
+    codeSplitting: false,
   },
 });

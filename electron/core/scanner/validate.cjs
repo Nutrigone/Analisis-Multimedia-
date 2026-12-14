@@ -23,20 +23,29 @@ async function validateStructure(filePath, detected, size) {
         const ok = tail.includes(Buffer.from([0xff, 0xd9]));
         return ok
           ? { state: "VALIDO", detail: "Cabecera SOI y marcador final EOI (FFD9) presentes." }
-          : { state: "PARCIALMENTE_VALIDO", detail: "Cabecera JPEG válida; no se localiza el marcador final EOI (FFD9)." };
+          : {
+              state: "PARCIALMENTE_VALIDO",
+              detail: "Cabecera JPEG válida; no se localiza el marcador final EOI (FFD9).",
+            };
       }
       case "PNG": {
         const ok = tail.includes(Buffer.from("IEND"));
         return ok
           ? { state: "VALIDO", detail: "Firma PNG y chunk final IEND presentes." }
-          : { state: "PARCIALMENTE_VALIDO", detail: "Firma PNG válida; no se localiza el chunk IEND." };
+          : {
+              state: "PARCIALMENTE_VALIDO",
+              detail: "Firma PNG válida; no se localiza el chunk IEND.",
+            };
       }
       case "GIF87a":
       case "GIF89a": {
         const ok = tail[tail.length - 1] === 0x3b;
         return ok
           ? { state: "VALIDO", detail: "Cabecera GIF y terminador 0x3B presentes." }
-          : { state: "PARCIALMENTE_VALIDO", detail: "Cabecera GIF válida; terminador 0x3B ausente." };
+          : {
+              state: "PARCIALMENTE_VALIDO",
+              detail: "Cabecera GIF válida; terminador 0x3B ausente.",
+            };
       }
       case "AVI":
       case "WEBP":
@@ -45,7 +54,11 @@ async function validateStructure(filePath, detected, size) {
         await fd.read(head, 0, 12, 0);
         const declared = head.readUInt32LE(4) + 8;
         const diff = Math.abs(declared - size);
-        if (diff <= 2) return { state: "VALIDO", detail: `Tamaño RIFF declarado (${declared}) coincide con el tamaño real.` };
+        if (diff <= 2)
+          return {
+            state: "VALIDO",
+            detail: `Tamaño RIFF declarado (${declared}) coincide con el tamaño real.`,
+          };
         return {
           state: "PARCIALMENTE_VALIDO",
           detail: `Tamaño RIFF declarado (${declared} bytes) distinto del tamaño real (${size} bytes).`,
@@ -73,13 +86,32 @@ async function validateStructure(filePath, detected, size) {
         pos += boxSize;
         boxes++;
       }
-      if (pos === size && sawMoov) return { state: "VALIDO", detail: "Cadena de boxes ISO-BMFF consistente y box 'moov' presente." };
-      if (sawMoov) return { state: "PARCIALMENTE_VALIDO", detail: "Box 'moov' presente; la cadena de boxes no cubre exactamente el tamaño del archivo." };
-      if (pos > size) return { state: "POSIBLEMENTE_CORRUPTO", detail: "Un box ISO-BMFF declara un tamaño superior al del archivo." };
-      return { state: "PARCIALMENTE_VALIDO", detail: "Estructura ISO-BMFF reconocida sin box 'moov' localizado." };
+      if (pos === size && sawMoov)
+        return {
+          state: "VALIDO",
+          detail: "Cadena de boxes ISO-BMFF consistente y box 'moov' presente.",
+        };
+      if (sawMoov)
+        return {
+          state: "PARCIALMENTE_VALIDO",
+          detail:
+            "Box 'moov' presente; la cadena de boxes no cubre exactamente el tamaño del archivo.",
+        };
+      if (pos > size)
+        return {
+          state: "POSIBLEMENTE_CORRUPTO",
+          detail: "Un box ISO-BMFF declara un tamaño superior al del archivo.",
+        };
+      return {
+        state: "PARCIALMENTE_VALIDO",
+        detail: "Estructura ISO-BMFF reconocida sin box 'moov' localizado.",
+      };
     }
 
-    return { state: "PARCIALMENTE_VALIDO", detail: "Firma reconocida; sin validación estructural específica para este formato." };
+    return {
+      state: "PARCIALMENTE_VALIDO",
+      detail: "Firma reconocida; sin validación estructural específica para este formato.",
+    };
   } catch (e) {
     return { state: "NO_VALIDABLE", detail: `No se pudo validar: ${e.message}` };
   } finally {

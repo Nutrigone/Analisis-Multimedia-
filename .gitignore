@@ -30,3 +30,50 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local analysis data (may contain sensitive case information)
+Datos/*.db
+Datos/*.db-wal
+Datos/*.db-shm
+
+# OpenMedia Forensics - Local and sensitive data
+/Datos/
+/dist-desktop/
+/release/
+/releases/
+/out/
+
+# Databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Temporary files
+*.tmp
+*.bak
+*.zip
+
+# Internal development files
+/.lovable/
+
+# Local forensic reports
+/Informes/
+/Reports/
+/Evidence/
+/Evidencias/
+
+# Embedded portable application
+/src/assets/app-portable.zip.asset.json

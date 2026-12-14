@@ -49,7 +49,9 @@ function formatBytes(value) {
 function formatDate(value) {
   if (!value) return "No consta";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "medium" });
+  return Number.isNaN(date.getTime())
+    ? String(value)
+    : date.toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "medium" });
 }
 
 function valueText(value) {
@@ -73,12 +75,18 @@ function collect(db, analysisId) {
   const caseRow = db.get(`SELECT * FROM cases WHERE id = ?`, analysis.case_id) || {};
   const locations = db.all(`SELECT path, kind FROM locations WHERE analysis_id = ?`, analysisId);
   const exclusions = db.all(`SELECT path FROM exclusions WHERE analysis_id = ?`, analysisId);
-  const files = db.all(`SELECT * FROM files WHERE analysis_id = ? ORDER BY detected_kind, path`, analysisId);
+  const files = db.all(
+    `SELECT * FROM files WHERE analysis_id = ? ORDER BY detected_kind, path`,
+    analysisId,
+  );
   const errors = db.all(`SELECT * FROM errors WHERE analysis_id = ? ORDER BY id`, analysisId);
   const logs = db.all(`SELECT * FROM logs WHERE analysis_id = ? ORDER BY id`, analysisId);
   let ads = [];
   try {
-    ads = db.all(`SELECT * FROM ads_streams WHERE analysis_id = ? ORDER BY file_path, stream_name`, analysisId);
+    ads = db.all(
+      `SELECT * FROM ads_streams WHERE analysis_id = ? ORDER BY file_path, stream_name`,
+      analysisId,
+    );
   } catch {
     ads = [];
   }
@@ -86,40 +94,98 @@ function collect(db, analysisId) {
 }
 
 const COLUMNS = [
-  ["path", "Ruta completa"], ["name", "Nombre"], ["extension", "Extensión declarada"],
-  ["detected_format", "Formato detectado"], ["detected_kind", "Tipo"], ["mime", "MIME"],
-  ["container", "Contenedor"], ["size", "Tamaño (bytes)"], ["signature_hex", "Firma (hex)"],
-  ["validation", "Validación estructural"], ["validation_detail", "Detalle de validación"],
-  ["mismatch", "Discrepancia extensión/firma"], ["no_extension", "Sin extensión"], ["hidden", "Oculto"],
-  ["system", "Sistema"], ["origin", "Origen"], ["ctime", "Creación"], ["mtime", "Modificación"],
-  ["atime", "Último acceso"], ["width", "Ancho"], ["height", "Alto"], ["duration", "Duración (s)"],
-  ["sha256", "SHA-256"], ["sha1", "SHA-1"], ["md5", "MD5"], ["ads_count", "Flujos alternativos (ADS)"], ["reason", "Motivo de identificación"],
+  ["path", "Ruta completa"],
+  ["name", "Nombre"],
+  ["extension", "Extensión declarada"],
+  ["detected_format", "Formato detectado"],
+  ["detected_kind", "Tipo"],
+  ["mime", "MIME"],
+  ["container", "Contenedor"],
+  ["size", "Tamaño (bytes)"],
+  ["signature_hex", "Firma (hex)"],
+  ["validation", "Validación estructural"],
+  ["validation_detail", "Detalle de validación"],
+  ["mismatch", "Discrepancia extensión/firma"],
+  ["no_extension", "Sin extensión"],
+  ["hidden", "Oculto"],
+  ["system", "Sistema"],
+  ["origin", "Origen"],
+  ["ctime", "Creación"],
+  ["mtime", "Modificación"],
+  ["atime", "Último acceso"],
+  ["width", "Ancho"],
+  ["height", "Alto"],
+  ["duration", "Duración (s)"],
+  ["sha256", "SHA-256"],
+  ["sha1", "SHA-1"],
+  ["md5", "MD5"],
+  ["ads_count", "Flujos alternativos (ADS)"],
+  ["reason", "Motivo de identificación"],
 ];
 
 const OPTION_LABELS = {
-  mode: "Modo", signatures: "Identificación por firma", images: "Imágenes", videos: "Vídeos",
-  hidden: "Atributos ocultos", noExtension: "Archivos sin extensión", mismatch: "Discrepancias extensión/firma",
-  metadata: "Extracción de metadatos", sha256: "SHA-256", sha1: "SHA-1", md5: "MD5",
-  duplicates: "Detección de duplicados", caches: "Cachés", thumbnails: "Miniaturas", ads: "ADS",
-  readOnly: "Solo lectura", offline: "Sin conexión", logs: "Registro técnico", audit: "Auditoría",
-  threads: "Procesos concurrentes", maxFileHashSize: "Límite de tamaño para hash", exclusions: "Exclusiones",
+  mode: "Modo",
+  signatures: "Identificación por firma",
+  images: "Imágenes",
+  videos: "Vídeos",
+  hidden: "Atributos ocultos",
+  noExtension: "Archivos sin extensión",
+  mismatch: "Discrepancias extensión/firma",
+  metadata: "Extracción de metadatos",
+  sha256: "SHA-256",
+  sha1: "SHA-1",
+  md5: "MD5",
+  duplicates: "Detección de duplicados",
+  caches: "Cachés",
+  thumbnails: "Miniaturas",
+  ads: "ADS",
+  readOnly: "Solo lectura",
+  offline: "Sin conexión",
+  logs: "Registro técnico",
+  audit: "Auditoría",
+  threads: "Procesos concurrentes",
+  maxFileHashSize: "Límite de tamaño para hash",
+  exclusions: "Exclusiones",
   keyword: "Palabra clave de búsqueda",
 };
 
 const META_LABELS = {
-  source: "Fuente técnica", exifSource: "Fuente EXIF", dimensionsSource: "Fuente de dimensiones",
-  durationSource: "Fuente de duración", Make: "Fabricante", Model: "Modelo", Software: "Software",
-  Orientation: "Orientación", DateTime: "Fecha registrada", DateTimeOriginal: "Fecha original",
-  DateTimeDigitized: "Fecha de digitalización", ISO: "ISO", ExposureTime: "Tiempo de exposición",
-  FNumber: "Apertura", FocalLength: "Distancia focal", LensModel: "Objetivo", ColorSpace: "Espacio de color",
-  GPSDecimal: "Coordenadas GPS", width: "Ancho", height: "Alto", bitDepth: "Profundidad de color",
-  duration: "Duración (s)", fps: "Fotogramas por segundo", codec: "Códec", codecs: "Códecs",
-  hasVideoTrack: "Pista de vídeo", hasAudioTrack: "Pista de audio", creationTime: "Creación interna",
-  modificationTime: "Modificación interna", error: "Incidencia de extracción",
+  source: "Fuente técnica",
+  exifSource: "Fuente EXIF",
+  dimensionsSource: "Fuente de dimensiones",
+  durationSource: "Fuente de duración",
+  Make: "Fabricante",
+  Model: "Modelo",
+  Software: "Software",
+  Orientation: "Orientación",
+  DateTime: "Fecha registrada",
+  DateTimeOriginal: "Fecha original",
+  DateTimeDigitized: "Fecha de digitalización",
+  ISO: "ISO",
+  ExposureTime: "Tiempo de exposición",
+  FNumber: "Apertura",
+  FocalLength: "Distancia focal",
+  LensModel: "Objetivo",
+  ColorSpace: "Espacio de color",
+  GPSDecimal: "Coordenadas GPS",
+  width: "Ancho",
+  height: "Alto",
+  bitDepth: "Profundidad de color",
+  duration: "Duración (s)",
+  fps: "Fotogramas por segundo",
+  codec: "Códec",
+  codecs: "Códecs",
+  hasVideoTrack: "Pista de vídeo",
+  hasAudioTrack: "Pista de audio",
+  creationTime: "Creación interna",
+  modificationTime: "Modificación interna",
+  error: "Incidencia de extracción",
 };
 
 function kvRows(entries) {
-  return entries.map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(valueText(value))}</td></tr>`).join("");
+  return entries
+    .map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(valueText(value))}</td></tr>`)
+    .join("");
 }
 
 function countBy(files, key) {
@@ -131,7 +197,18 @@ function countBy(files, key) {
   return [...values.entries()].sort((a, b) => b[1] - a[1]);
 }
 
-const PALETTE = ["#173a59", "#137c78", "#c65345", "#4a7fa5", "#7a9e3f", "#d08c2f", "#6b4f8a", "#2f8f9d", "#9c5a3c", "#5d6b7a"];
+const PALETTE = [
+  "#173a59",
+  "#137c78",
+  "#c65345",
+  "#4a7fa5",
+  "#7a9e3f",
+  "#d08c2f",
+  "#6b4f8a",
+  "#2f8f9d",
+  "#9c5a3c",
+  "#5d6b7a",
+];
 
 /** Gráfica de anillo en SVG estático (sin scripts) para el informe impreso. */
 function donutSvg(entries, total) {
@@ -184,7 +261,12 @@ function barsHtml(entries, total) {
     .join("");
 }
 
-const KIND_LABELS = { image: "Imágenes", video: "Vídeos", audio: "Audio", desconocido: "No determinado" };
+const KIND_LABELS = {
+  image: "Imágenes",
+  video: "Vídeos",
+  audio: "Audio",
+  desconocido: "No determinado",
+};
 
 function buildHtml(data) {
   const { analysis, caseRow, locations, exclusions, files, errors, logs, ads = [] } = data;
@@ -196,28 +278,44 @@ function buildHtml(data) {
   const detected = files.filter((file) => file.detected_format).length;
   const mismatches = files.filter((file) => Number(file.mismatch) === 1).length;
   const noExtension = files.filter((file) => Number(file.no_extension) === 1).length;
-  const metadataFiles = files.map((file) => ({ file, metadata: parseJson(file.metadata_json, null) })).filter((item) => item.metadata);
+  const metadataFiles = files
+    .map((file) => ({ file, metadata: parseJson(file.metadata_json, null) }))
+    .filter((item) => item.metadata);
   const formatRows = countBy(files, "detected_format").slice(0, 12);
-  const kindRows = countBy(files, "detected_kind").map(([key, count]) => [KIND_LABELS[key] || key, count]);
+  const kindRows = countBy(files, "detected_kind").map(([key, count]) => [
+    KIND_LABELS[key] || key,
+    count,
+  ]);
   const originRows = countBy(files, "origin");
   const validationRows = countBy(files, "validation");
-  const optionEntries = Object.entries(options).map(([key, value]) => [OPTION_LABELS[key] || key, optionText(key, value)]);
+  const optionEntries = Object.entries(options).map(([key, value]) => [
+    OPTION_LABELS[key] || key,
+    optionText(key, value),
+  ]);
   const optionMidpoint = Math.ceil(optionEntries.length / 2);
 
-  const fileRows = files.map((file, index) => `<tr>
+  const fileRows = files
+    .map(
+      (file, index) => `<tr>
     <td class="num">${index + 1}</td><td class="path">${esc(file.path)}</td><td>${esc(file.detected_format || "No determinado")}</td>
     <td>${esc(file.origin || "No consta")}</td><td>${esc(formatBytes(file.size))}</td><td><span class="status">${esc(file.validation || "NO_VALIDABLE")}</span></td>
     <td class="hash">${esc(file.sha256 || "No calculado")}</td>
-  </tr>`).join("");
+  </tr>`,
+    )
+    .join("");
 
-  const metadataBlocks = metadataFiles.map(({ file, metadata }, index) => {
-    const entries = Object.entries(metadata).filter(([, value]) => value !== undefined && value !== null && value !== "");
-    return `<article class="metadata-card">
+  const metadataBlocks = metadataFiles
+    .map(({ file, metadata }, index) => {
+      const entries = Object.entries(metadata).filter(
+        ([, value]) => value !== undefined && value !== null && value !== "",
+      );
+      return `<article class="metadata-card">
       <div class="metadata-heading"><span>${index + 1}</span><div><strong>${esc(file.name || "Archivo sin nombre")}</strong><small>${esc(file.detected_format || "Formato no determinado")} · ${esc(formatBytes(file.size))}</small></div></div>
       <p class="metadata-path">${esc(file.path)}</p>
       <table class="kv compact">${kvRows(entries.map(([key, value]) => [META_LABELS[key] || key, value]))}</table>
     </article>`;
-  }).join("");
+    })
+    .join("");
 
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(APP_NAME)} — Informe ${esc(analysis.id)}</title>
 <style>
@@ -255,8 +353,20 @@ function buildHtml(data) {
 </section>
 
 <section class="section first"><h2>1. Identificación y trazabilidad</h2><p class="lead">Datos de identificación aportados para el análisis y referencias técnicas registradas por la aplicación.</p>
-<div class="two-col"><table class="kv"><tbody>${kvRows([["Referencia de atestado / caso",caseRow.case_ref],["Referencia de evidencia",caseRow.evidence_ref],["Analista",caseRow.analyst],["Observaciones",caseRow.notes],["Modo de análisis",analysis.mode]])}</tbody></table>
-<table class="kv"><tbody>${kvRows([["Aplicación",`${APP_NAME} v${APP_VERSION}`],["Motor",`v${ENGINE_VERSION}`],["Equipo",system.hostname],["Sistema",[system.platform,system.release,system.arch].filter(Boolean).join(" ")],["Generación del informe",formatDate(generatedAt)]])}</tbody></table></div>
+<div class="two-col"><table class="kv"><tbody>${kvRows([
+    ["Referencia de atestado / caso", caseRow.case_ref],
+    ["Referencia de evidencia", caseRow.evidence_ref],
+    ["Analista", caseRow.analyst],
+    ["Observaciones", caseRow.notes],
+    ["Modo de análisis", analysis.mode],
+  ])}</tbody></table>
+<table class="kv"><tbody>${kvRows([
+    ["Aplicación", `${APP_NAME} v${APP_VERSION}`],
+    ["Motor", `v${ENGINE_VERSION}`],
+    ["Equipo", system.hostname],
+    ["Sistema", [system.platform, system.release, system.arch].filter(Boolean).join(" ")],
+    ["Generación del informe", formatDate(generatedAt)],
+  ])}</tbody></table></div>
 <div class="integrity"><small class="eyebrow">Huella de integridad del análisis</small><code>${esc(analysis.integrity_hash || "No disponible")}</code></div>
 <div class="notice"><strong>Alcance interpretativo.</strong> Este documento presenta datos técnicos observados por el motor. No atribuye autoría, intención, licitud ni significado al contenido examinado.</div></section>
 
@@ -270,7 +380,14 @@ function buildHtml(data) {
 <h3>Distribución por tipo de archivo</h3>
 ${files.length ? `<div class="donut-block">${donutSvg(kindRows, files.length)}<div class="legend">${legendHtml(kindRows, files.length)}</div></div>` : `<p class="empty">Sin datos.</p>`}
 <h3>Formatos detectados</h3>
-${files.length ? `<div class="donut-block">${donutSvg(formatRows, formatRows.reduce((s,[,c])=>s+c,0))}<div class="legend">${legendHtml(formatRows, files.length)}</div></div>` : `<p class="empty">Sin datos.</p>`}
+${
+  files.length
+    ? `<div class="donut-block">${donutSvg(
+        formatRows,
+        formatRows.reduce((s, [, c]) => s + c, 0),
+      )}<div class="legend">${legendHtml(formatRows, files.length)}</div></div>`
+    : `<p class="empty">Sin datos.</p>`
+}
 <div class="two-col"><div><h3>Validación estructural</h3>${files.length ? barsHtml(validationRows, files.length) : `<p class="empty">Sin datos.</p>`}</div>
 <div><h3>Origen de los archivos</h3>${files.length ? barsHtml(originRows, files.length) : `<p class="empty">Sin datos.</p>`}</div></div>
 <h3>Contadores registrados por el motor</h3><table class="kv"><tbody>${kvRows(Object.entries(stats))}</tbody></table></section>
@@ -294,28 +411,42 @@ ${options && options.ads === false ? `<div class="notice">La comprobación de fl
 
 function buildCsv(files) {
   const head = COLUMNS.map(([, label]) => csvCell(label)).join(";");
-  const body = files.map((file) => COLUMNS.map(([key]) => csvCell(file[key])).join(";")).join("\r\n");
+  const body = files
+    .map((file) => COLUMNS.map(([key]) => csvCell(file[key])).join(";"))
+    .join("\r\n");
   return "\ufeff" + head + "\r\n" + body + "\r\n";
 }
 
 function buildJson(data) {
-  return JSON.stringify({
-    application: { name: APP_NAME, version: APP_VERSION, engine: ENGINE_VERSION }, analysis: data.analysis,
-    case: data.caseRow, locations: data.locations, exclusions: data.exclusions,
-    statistics: parseJson(data.analysis.stats_json), files: data.files, errors: data.errors,
-    alternateDataStreams: data.ads || [],
-    auditLog: data.logs, notImplemented: NOT_IMPLEMENTED,
-  }, null, 2);
+  return JSON.stringify(
+    {
+      application: { name: APP_NAME, version: APP_VERSION, engine: ENGINE_VERSION },
+      analysis: data.analysis,
+      case: data.caseRow,
+      locations: data.locations,
+      exclusions: data.exclusions,
+      statistics: parseJson(data.analysis.stats_json),
+      files: data.files,
+      errors: data.errors,
+      alternateDataStreams: data.ads || [],
+      auditLog: data.logs,
+      notImplemented: NOT_IMPLEMENTED,
+    },
+    null,
+    2,
+  );
 }
 
 async function verifyPdf(file) {
   const stat = await fsp.stat(file);
-  if (!stat.isFile() || stat.size < 1024) throw new Error("El PDF generado está vacío o incompleto.");
+  if (!stat.isFile() || stat.size < 1024)
+    throw new Error("El PDF generado está vacío o incompleto.");
   const handle = await fsp.open(file, "r");
   try {
     const signature = Buffer.alloc(5);
     const result = await handle.read(signature, 0, signature.length, 0);
-    if (result.bytesRead !== 5 || signature.toString("ascii") !== "%PDF-") throw new Error("El archivo generado no contiene una cabecera PDF válida.");
+    if (result.bytesRead !== 5 || signature.toString("ascii") !== "%PDF-")
+      throw new Error("El archivo generado no contiene una cabecera PDF válida.");
   } finally {
     await handle.close();
   }
@@ -338,7 +469,14 @@ async function generateReports(db, analysisId, outDir, formats, pdfPrinter) {
   const results = [];
 
   const record = (format, file, sha256, size) => {
-    db.run(`INSERT INTO reports (analysis_id,format,path,sha256,created_at) VALUES (?,?,?,?,?)`, analysisId, format, file, sha256, new Date().toISOString());
+    db.run(
+      `INSERT INTO reports (analysis_id,format,path,sha256,created_at) VALUES (?,?,?,?,?)`,
+      analysisId,
+      format,
+      file,
+      sha256,
+      new Date().toISOString(),
+    );
     db.log(analysisId, "INFORME", `${format} → ${file} (${size} bytes; SHA-256: ${sha256})`);
     results.push({ format, path: file, sha256, size });
   };

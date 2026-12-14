@@ -33,9 +33,13 @@ class AdsProvider {
   _start() {
     if (this.proc || !this.available) return;
     try {
-      this.proc = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "-"], {
-        windowsHide: true,
-      });
+      this.proc = spawn(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "-"],
+        {
+          windowsHide: true,
+        },
+      );
     } catch {
       this.available = false;
       return;

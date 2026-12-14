@@ -78,7 +78,7 @@ export type Stats = {
 };
 
 export type Status = {
-  state: "INACTIVO" | "EJECUTANDO" | "PAUSADO" | "CANCELADO" | "FINALIZADO";
+  state: "INACTIVO" | "EJECUTANDO" | "PAUSADO" | "CANCELADO" | "FINALIZADO" | "ERROR";
   analysisId: string | null;
   stats: Stats;
   currentPath: string;
@@ -127,6 +127,96 @@ export type Query = {
   offset?: number;
 };
 
+export type AppInfo = {
+  appName: string;
+  appVersion: string;
+  engineVersion: string;
+  notImplemented: string[];
+  dataDir: string;
+  sqlite?: boolean;
+  system?: {
+    platform: string;
+    hostname: string;
+    arch: string;
+    release: string;
+    cpus: number;
+  };
+};
+
+export type StartParams = {
+  caseRef: string;
+  evidenceRef: string;
+  analyst: string;
+  notes: string;
+  locations: { path: string; kind: string }[];
+  options: Options;
+};
+
+export type FileDetail = FileRow & {
+  directory: string;
+  container: string;
+  signature_hex: string | null;
+  signature_offset: number | null;
+  validation_detail: string | null;
+  reason: string | null;
+  atime: string | null;
+  attrs_available: number | boolean | null;
+  system: number | boolean | null;
+  read_only: number | boolean | null;
+  sha1: string | null;
+  md5: string | null;
+  hashed_at: string | null;
+  metadata_json: string | null;
+  duplicates: { id: number; path: string }[];
+  ads: {
+    stream_name: string;
+    size: number;
+    detected_format: string | null;
+    detected_kind: string | null;
+    mime: string | null;
+    signature_hex: string | null;
+    sha256: string | null;
+    zone_id: string | null;
+    zone_url: string | null;
+    text_preview: string | null;
+  }[];
+};
+
+export type SummaryRow = { f?: string | null; k?: string | null; c: number; s: number };
+export type SummaryData = {
+  analysis: {
+    id: string;
+    state: string;
+    mode: string;
+    stats: Stats;
+    options: Options;
+    started_at: string | null;
+    finished_at: string | null;
+    integrity_hash: string | null;
+  };
+  case: Record<string, string | number | null>;
+  locations: { path: string; kind: string }[];
+  byFormat: SummaryRow[];
+  byOrigin: { o: string; c: number }[];
+  byValidation: { v: string; c: number }[];
+  duplicates: { sha256: string; c: number }[];
+  reports: { id: number; format: string; path: string; sha256: string; created_at: string }[];
+};
+
+export type LogRow = { at: string; event: string; detail: string };
+export type ErrorRow = { path: string | null; type: string; message: string; at: string };
+export type ReportResult = { format: string; path: string; sha256: string; size: number };
+export type ReportGenerationResult =
+  | { demo: true; canceled: false; results: [] }
+  | { demo?: false; canceled: true; results?: never }
+  | { demo?: false; canceled: false; outDir: string; results: ReportResult[] };
+
+declare global {
+  interface Window {
+    forense?: Bridge;
+  }
+}
+
 export type HistoryRow = {
   id: string;
   started_at: string;
@@ -141,25 +231,29 @@ export type HistoryRow = {
 
 type Bridge = {
   isDesktop: boolean;
-  info(): Promise<any>;
+  info(): Promise<AppInfo>;
   pickFolder(): Promise<string[]>;
   listDrives(): Promise<{ path: string; kind: string }[]>;
-  start(params: any): Promise<{ analysisId: string }>;
+  start(params: StartParams): Promise<{ analysisId: string }>;
   pause(): Promise<Status>;
   resume(): Promise<Status>;
   cancel(): Promise<Status>;
   status(): Promise<Status>;
   resumeAnalysis(id: string): Promise<{ analysisId: string }>;
   queryFiles(q: Query): Promise<{ rows: FileRow[]; total: number; limit: number; offset: number }>;
-  fileDetail(id: number): Promise<any>;
+  fileDetail(id: number): Promise<FileDetail | null>;
   thumbnail(id: number): Promise<string | null>;
-  summary(analysisId: string): Promise<any>;
+  summary(analysisId: string): Promise<SummaryData | null>;
   history(): Promise<HistoryRow[]>;
-  logs(analysisId: string): Promise<any[]>;
-  errors(analysisId: string): Promise<any[]>;
+  logs(analysisId: string): Promise<LogRow[]>;
+  errors(analysisId: string): Promise<ErrorRow[]>;
   getSettings(): Promise<Options>;
   saveSettings(v: Options): Promise<Options>;
-  generateReports(p: { analysisId: string; formats: string[]; outDir?: string }): Promise<any>;
+  generateReports(p: {
+    analysisId: string;
+    formats: string[];
+    outDir?: string;
+  }): Promise<ReportGenerationResult>;
   revealPath(p: string): Promise<boolean>;
   openPath(p: string): Promise<{ ok: boolean; message: string }>;
   onProgress(cb: (s: Status) => void): () => void;
@@ -218,9 +312,24 @@ function demoBridge(): Bridge {
     state: "INACTIVO",
     analysisId: null,
     stats: {
-      directories: 0, filesSeen: 0, filesProcessed: 0, filesAnalyzed: 0, images: 0, videos: 0, audio: 0, others: 0,
-      mismatch: 0, noExtension: 0, hidden: 0, caches: 0, thumbnails: 0, duplicates: 0, errors: 0,
-      bytes: 0, startedAt: null, finishedAt: null,
+      directories: 0,
+      filesSeen: 0,
+      filesProcessed: 0,
+      filesAnalyzed: 0,
+      images: 0,
+      videos: 0,
+      audio: 0,
+      others: 0,
+      mismatch: 0,
+      noExtension: 0,
+      hidden: 0,
+      caches: 0,
+      thumbnails: 0,
+      duplicates: 0,
+      errors: 0,
+      bytes: 0,
+      startedAt: null,
+      finishedAt: null,
     },
     currentPath: "",
     options: DEFAULT_OPTIONS,
@@ -264,14 +373,23 @@ function demoBridge(): Bridge {
         engineVersion: "1.0.0",
         notImplemented: NOT_IMPLEMENTED,
         dataDir: "(modo demostración)",
-        system: { platform: "demo", hostname: "PREVISUALIZACIÓN", arch: "-", release: "-", cpus: 0 },
+        system: {
+          platform: "demo",
+          hostname: "PREVISUALIZACIÓN",
+          arch: "-",
+          release: "-",
+          cpus: 0,
+        },
       };
     },
     async pickFolder() {
       return ["C:\\Usuarios\\demo\\Imágenes"];
     },
     async listDrives() {
-      return [{ path: "C:\\", kind: "UNIDAD" }, { path: "D:\\", kind: "UNIDAD" }];
+      return [
+        { path: "C:\\", kind: "UNIDAD" },
+        { path: "D:\\", kind: "UNIDAD" },
+      ];
     },
     async start(params) {
       status = {
@@ -279,29 +397,68 @@ function demoBridge(): Bridge {
         state: "EJECUTANDO",
         analysisId: "DEMO-" + Date.now(),
         options: { ...DEFAULT_OPTIONS, ...(params?.options || {}) },
-        stats: { ...status.stats, filesAnalyzed: 0, filesProcessed: 0, filesSeen: 0, images: 0, videos: 0, directories: 0, bytes: 0, startedAt: new Date().toISOString(), finishedAt: null },
+        stats: {
+          ...status.stats,
+          filesAnalyzed: 0,
+          filesProcessed: 0,
+          filesSeen: 0,
+          images: 0,
+          videos: 0,
+          directories: 0,
+          bytes: 0,
+          startedAt: new Date().toISOString(),
+          finishedAt: null,
+        },
       };
       tickStart();
       push();
       return { analysisId: status.analysisId! };
     },
-    async pause() { if (status.state === "EJECUTANDO") status.state = "PAUSADO"; push(); return status; },
-    async resume() { if (status.state === "PAUSADO") status.state = "EJECUTANDO"; push(); return status; },
-    async cancel() { status.state = "CANCELADO"; push(); return status; },
-    async status() { return status; },
-    async resumeAnalysis() { status.state = "EJECUTANDO"; tickStart(); push(); return { analysisId: status.analysisId || "DEMO" }; },
+    async pause() {
+      if (status.state === "EJECUTANDO") status.state = "PAUSADO";
+      push();
+      return status;
+    },
+    async resume() {
+      if (status.state === "PAUSADO") status.state = "EJECUTANDO";
+      push();
+      return status;
+    },
+    async cancel() {
+      status.state = "CANCELADO";
+      push();
+      return status;
+    },
+    async status() {
+      return status;
+    },
+    async resumeAnalysis() {
+      status.state = "EJECUTANDO";
+      tickStart();
+      push();
+      return { analysisId: status.analysisId || "DEMO" };
+    },
     async queryFiles(q) {
-      let rows = all.slice(0, Math.max(status.stats.filesAnalyzed, status.state === "INACTIVO" ? 0 : 0) || all.length);
+      let rows = all.slice(
+        0,
+        Math.max(status.stats.filesAnalyzed, status.state === "INACTIVO" ? 0 : 0) || all.length,
+      );
       if (q.kind && q.kind !== "todos") rows = rows.filter((r) => r.detected_kind === q.kind);
       if (q.format) rows = rows.filter((r) => r.detected_format === q.format);
       if (q.origin && q.origin !== "todos") rows = rows.filter((r) => r.origin === q.origin);
-      if (q.validation && q.validation !== "todos") rows = rows.filter((r) => r.validation === q.validation);
+      if (q.validation && q.validation !== "todos")
+        rows = rows.filter((r) => r.validation === q.validation);
       if (q.onlyMismatch) rows = rows.filter((r) => r.mismatch);
       if (q.onlyNoExtension) rows = rows.filter((r) => r.no_extension);
       if (q.onlyHidden) rows = rows.filter((r) => r.hidden);
       if (q.text) {
         const t = q.text.toLowerCase();
-        rows = rows.filter((r) => r.path.toLowerCase().includes(t) || (r.sha256 || "").includes(t) || r.detected_format.toLowerCase().includes(t));
+        rows = rows.filter(
+          (r) =>
+            r.path.toLowerCase().includes(t) ||
+            (r.sha256 || "").includes(t) ||
+            r.detected_format.toLowerCase().includes(t),
+        );
       }
       const total = rows.length;
       const offset = q.offset || 0;
@@ -310,27 +467,56 @@ function demoBridge(): Bridge {
     },
     async fileDetail(id) {
       const r = all.find((x) => x.id === id);
+
       return r
         ? {
             ...r,
             directory: r.path.split("\\").slice(0, -1).join("\\"),
             container: "DEMOSTRACIÓN",
-            signature_hex: "ffd8ffe0",
-            signature_offset: 0,
+            signature_hex: null,
+            signature_offset: null,
             validation_detail: "Datos de demostración; no proceden de un análisis real.",
             reason: "Registro de demostración generado para previsualizar la interfaz.",
-            metadata_json: JSON.stringify({ nota: "Metadatos ficticios de demostración", width: r.width, height: r.height }),
+            atime: null,
+            attrs_available: null,
+            system: null,
+            read_only: null,
+            sha1: null,
+            md5: null,
+            hashed_at: null,
+            metadata_json: JSON.stringify({
+              nota: "Metadatos ficticios de demostración",
+              width: r.width,
+              height: r.height,
+            }),
             duplicates: [],
+            ads: [],
           }
         : null;
     },
-    async thumbnail() { return null; },
+    async thumbnail() {
+      return null;
+    },
     async summary(analysisId) {
       return {
-        analysis: { id: analysisId, state: status.state, mode: status.options.mode, stats: status.stats, options: status.options, started_at: status.stats.startedAt, finished_at: status.stats.finishedAt, integrity_hash: "(demostración)" },
+        analysis: {
+          id: analysisId,
+          state: status.state,
+          mode: status.options.mode,
+          stats: status.stats,
+          options: status.options,
+          started_at: status.stats.startedAt,
+          finished_at: status.stats.finishedAt,
+          integrity_hash: "(demostración)",
+        },
         case: { case_ref: "DEMO", evidence_ref: "DEMO", analyst: "—" },
         locations: [{ path: "C:\\Usuarios\\demo", kind: "CARPETA" }],
-        byFormat: FORMATS.map((f, i) => ({ f, k: i < 5 ? "image" : "video", c: 30 - i * 2, s: 100000 * (i + 1) })),
+        byFormat: FORMATS.map((f, i) => ({
+          f,
+          k: i < 5 ? "image" : "video",
+          c: 30 - i * 2,
+          s: 100000 * (i + 1),
+        })),
         byOrigin: ORIGINS.map((o, i) => ({ o, c: 60 - i * 12 })),
         byValidation: VALIDATIONS.map((v, i) => ({ v, c: 50 - i * 8 })),
         duplicates: [],
@@ -340,13 +526,36 @@ function demoBridge(): Bridge {
     async history() {
       return [];
     },
-    async logs() { return [{ at: new Date().toISOString(), event: "DEMOSTRACIÓN", detail: "Registro ficticio de la previsualización." }]; },
-    async errors() { return []; },
-    async getSettings() { return DEFAULT_OPTIONS; },
-    async saveSettings(v) { return v; },
-    async generateReports() { return { canceled: false, results: [], demo: true }; },
-    async revealPath() { return false; },
-    async openPath() { return { ok: false, message: "La apertura de archivos solo está disponible en la aplicación de escritorio." }; },
+    async logs() {
+      return [
+        {
+          at: new Date().toISOString(),
+          event: "DEMOSTRACIÓN",
+          detail: "Registro ficticio de la previsualización.",
+        },
+      ];
+    },
+    async errors() {
+      return [];
+    },
+    async getSettings() {
+      return DEFAULT_OPTIONS;
+    },
+    async saveSettings(v) {
+      return v;
+    },
+    async generateReports() {
+      return { canceled: false, results: [], demo: true };
+    },
+    async revealPath() {
+      return false;
+    },
+    async openPath() {
+      return {
+        ok: false,
+        message: "La apertura de archivos solo está disponible en la aplicación de escritorio.",
+      };
+    },
     onProgress(cb) {
       listeners.add(cb);
       return () => listeners.delete(cb);
@@ -358,19 +567,22 @@ let cached: Bridge | null = null;
 
 export function api(): Bridge {
   if (cached) return cached;
-  const w = typeof window !== "undefined" ? (window as any).forense : null;
+  const w = typeof window !== "undefined" ? window.forense : null;
   cached = w ? (w as Bridge) : demoBridge();
   return cached;
 }
 
-export const isDesktop = () => (typeof window !== "undefined" ? !!(window as any).forense : false);
+export const isDesktop = () => (typeof window !== "undefined" ? !!window.forense : false);
 
 export function formatBytes(n: number | null | undefined) {
   if (!n && n !== 0) return "—";
   const u = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
   let v = n;
-  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  while (v >= 1024 && i < u.length - 1) {
+    v /= 1024;
+    i++;
+  }
   return `${v.toFixed(i === 0 ? 0 : 1)} ${u[i]}`;
 }
 

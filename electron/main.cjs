@@ -4,8 +4,15 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const fsp = fs.promises;
+const { fileURLToPath } = require("node:url");
 
-const { APP_NAME, APP_VERSION, ENGINE_VERSION, NOT_IMPLEMENTED, DEFAULT_OPTIONS } = require("./core/config.cjs");
+const {
+  APP_NAME,
+  APP_VERSION,
+  ENGINE_VERSION,
+  NOT_IMPLEMENTED,
+  DEFAULT_OPTIONS,
+} = require("./core/config.cjs");
 const { Database, sqliteAvailable } = require("./core/database/db.cjs");
 const { Orchestrator, systemInfo } = require("./core/scanner/orchestrator.cjs");
 const { generateReports } = require("./core/reports/index.cjs");
@@ -14,6 +21,34 @@ const { identify } = require("./core/signatures/index.cjs");
 let win = null;
 let db = null;
 let orch = null;
+
+const RENDERER_ENTRY = path.resolve(__dirname, "..", "dist-desktop", "index.html");
+
+/**
+ * Accept IPC only from the top-level, trusted local renderer.
+ * Electron recommends validating the sender of privileged IPC messages.
+ */
+function isTrustedIpcSender(event) {
+  try {
+    if (!win || win.isDestroyed()) return false;
+    if (event.sender !== win.webContents) return false;
+    const frame = event.senderFrame;
+    if (!frame || frame !== win.webContents.mainFrame) return false;
+    if (!frame.url || !frame.url.startsWith("file://")) return false;
+    return path.resolve(fileURLToPath(frame.url)) === RENDERER_ENTRY;
+  } catch {
+    return false;
+  }
+}
+
+function handleIpc(channel, handler) {
+  ipcMain.handle(channel, async (event, ...args) => {
+    if (!isTrustedIpcSender(event)) {
+      throw new Error("IPC rechazado: emisor no autorizado.");
+    }
+    return handler(event, ...args);
+  });
+}
 
 function dataDir() {
   const base = app.isPackaged ? path.dirname(app.getPath("exe")) : path.join(__dirname, "..");
@@ -43,12 +78,24 @@ function createWindow() {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       devTools: false,
     },
   });
   win.setMenuBarVisibility(false);
-  win.loadFile(path.join(__dirname, "..", "dist-desktop", "index.html"));
+
+  // The application is fully local. Do not allow renderer navigation or popups.
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (event, navigationUrl) => {
+    try {
+      if (path.resolve(fileURLToPath(navigationUrl)) !== RENDERER_ENTRY) event.preventDefault();
+    } catch {
+      event.preventDefault();
+    }
+  });
+  win.webContents.on("will-attach-webview", (event) => event.preventDefault());
+
+  win.loadFile(RENDERER_ENTRY);
 }
 
 app.commandLine.appendSwitch("disable-http-cache");
@@ -58,7 +105,10 @@ app.whenReady().then(() => {
     initDb();
     orch = new Orchestrator(db, emit);
   } catch (e) {
-    dialog.showErrorBox(APP_NAME, "No se ha podido inicializar la base de datos local: " + e.message);
+    dialog.showErrorBox(
+      APP_NAME,
+      "No se ha podido inicializar la base de datos local: " + e.message,
+    );
   }
   createWindow();
   app.on("activate", () => {
@@ -73,7 +123,7 @@ app.on("window-all-closed", () => {
 
 /* ----------------------------- IPC ----------------------------- */
 
-ipcMain.handle("app:info", () => ({
+handleIpc("app:info", () => ({
   appName: APP_NAME,
   appVersion: APP_VERSION,
   engineVersion: ENGINE_VERSION,
@@ -84,12 +134,12 @@ ipcMain.handle("app:info", () => ({
   system: systemInfo(),
 }));
 
-ipcMain.handle("dialog:pickFolder", async () => {
+handleIpc("dialog:pickFolder", async () => {
   const r = await dialog.showOpenDialog(win, { properties: ["openDirectory", "multiSelections"] });
   return r.canceled ? [] : r.filePaths;
 });
 
-ipcMain.handle("fs:drives", async () => {
+handleIpc("fs:drives", async () => {
   if (process.platform !== "win32") return [{ path: "/", kind: "RAIZ" }];
   const out = [];
   for (const letter of "CDEFGHIJKLMNOPQRSTUVWXYZ") {
@@ -104,29 +154,53 @@ ipcMain.handle("fs:drives", async () => {
   return out;
 });
 
-ipcMain.handle("analysis:start", async (_e, params) => orch.start(params));
-ipcMain.handle("analysis:pause", () => orch.pause());
-ipcMain.handle("analysis:resume", () => orch.resume());
-ipcMain.handle("analysis:cancel", () => orch.cancel());
-ipcMain.handle("analysis:status", () => orch.status());
-ipcMain.handle("analysis:resumeSaved", (_e, id) => orch.resumeAnalysis(id));
+handleIpc("analysis:start", async (_e, params) => orch.start(params));
+handleIpc("analysis:pause", () => orch.pause());
+handleIpc("analysis:resume", () => orch.resume());
+handleIpc("analysis:cancel", () => orch.cancel());
+handleIpc("analysis:status", () => orch.status());
+handleIpc("analysis:resumeSaved", (_e, id) => orch.resumeAnalysis(id));
 
-ipcMain.handle("data:queryFiles", (_e, q) => {
+handleIpc("data:queryFiles", (_e, q) => {
   q = q || {};
   const where = ["analysis_id = ?"];
   const args = [q.analysisId];
-  if (q.kind && q.kind !== "todos") { where.push("detected_kind = ?"); args.push(q.kind); }
-  if (q.format) { where.push("detected_format = ?"); args.push(q.format); }
-  if (q.origin && q.origin !== "todos") { where.push("origin = ?"); args.push(q.origin); }
-  if (q.validation && q.validation !== "todos") { where.push("validation = ?"); args.push(q.validation); }
+  if (q.kind && q.kind !== "todos") {
+    where.push("detected_kind = ?");
+    args.push(q.kind);
+  }
+  if (q.format) {
+    where.push("detected_format = ?");
+    args.push(q.format);
+  }
+  if (q.origin && q.origin !== "todos") {
+    where.push("origin = ?");
+    args.push(q.origin);
+  }
+  if (q.validation && q.validation !== "todos") {
+    where.push("validation = ?");
+    args.push(q.validation);
+  }
   if (q.onlyMismatch) where.push("mismatch = 1");
   if (q.onlyNoExtension) where.push("no_extension = 1");
   if (q.onlyHidden) where.push("hidden = 1");
   if (q.onlyAds) where.push("ads_count > 0");
-  if (q.minSize) { where.push("size >= ?"); args.push(Number(q.minSize)); }
-  if (q.maxSize) { where.push("size <= ?"); args.push(Number(q.maxSize)); }
-  if (q.from) { where.push("mtime >= ?"); args.push(q.from); }
-  if (q.to) { where.push("mtime <= ?"); args.push(q.to); }
+  if (q.minSize) {
+    where.push("size >= ?");
+    args.push(Number(q.minSize));
+  }
+  if (q.maxSize) {
+    where.push("size <= ?");
+    args.push(Number(q.maxSize));
+  }
+  if (q.from) {
+    where.push("mtime >= ?");
+    args.push(q.from);
+  }
+  if (q.to) {
+    where.push("mtime <= ?");
+    args.push(q.to);
+  }
   if (q.text) {
     where.push("(path LIKE ? OR name LIKE ? OR sha256 LIKE ? OR detected_format LIKE ?)");
     const like = "%" + q.text + "%";
@@ -143,22 +217,28 @@ ipcMain.handle("data:queryFiles", (_e, q) => {
   return { rows, total, limit, offset };
 });
 
-ipcMain.handle("data:fileDetail", (_e, id) => {
+handleIpc("data:fileDetail", (_e, id) => {
   const row = db.get(`SELECT * FROM files WHERE id = ?`, id);
   if (!row) return null;
   const dups = row.sha256
-    ? db.all(`SELECT id,path FROM files WHERE sha256 = ? AND analysis_id = ? AND id <> ?`, row.sha256, row.analysis_id, id)
+    ? db.all(
+        `SELECT id,path FROM files WHERE sha256 = ? AND analysis_id = ? AND id <> ?`,
+        row.sha256,
+        row.analysis_id,
+        id,
+      )
     : [];
   const ads = db.all(
     `SELECT stream_name,size,detected_format,detected_kind,mime,signature_hex,sha256,zone_id,zone_url,text_preview
      FROM ads_streams WHERE analysis_id = ? AND file_path = ? ORDER BY stream_name`,
-    row.analysis_id, row.path
+    row.analysis_id,
+    row.path,
   );
   return { ...row, duplicates: dups, ads };
 });
 
 /** Previsualización en modo lectura (data URL) solo para imágenes reconocidas. */
-ipcMain.handle("data:thumbnail", async (_e, id) => {
+handleIpc("data:thumbnail", async (_e, id) => {
   const row = db.get(`SELECT path,size,detected_kind,mime FROM files WHERE id = ?`, id);
   if (!row || row.detected_kind !== "image") return null;
   if (row.size > 25 * 1024 * 1024) return null;
@@ -173,23 +253,33 @@ ipcMain.handle("data:thumbnail", async (_e, id) => {
   }
 });
 
-ipcMain.handle("data:summary", (_e, analysisId) => {
+handleIpc("data:summary", (_e, analysisId) => {
   const a = db.get(`SELECT * FROM analyses WHERE id = ?`, analysisId);
   if (!a) return null;
   const byFormat = db.all(
     `SELECT detected_format f, detected_kind k, COUNT(*) c, SUM(size) s FROM files WHERE analysis_id = ? GROUP BY detected_format ORDER BY c DESC`,
-    analysisId
+    analysisId,
   );
-  const byOrigin = db.all(`SELECT origin o, COUNT(*) c FROM files WHERE analysis_id = ? GROUP BY origin`, analysisId);
-  const byValidation = db.all(`SELECT validation v, COUNT(*) c FROM files WHERE analysis_id = ? GROUP BY validation`, analysisId);
+  const byOrigin = db.all(
+    `SELECT origin o, COUNT(*) c FROM files WHERE analysis_id = ? GROUP BY origin`,
+    analysisId,
+  );
+  const byValidation = db.all(
+    `SELECT validation v, COUNT(*) c FROM files WHERE analysis_id = ? GROUP BY validation`,
+    analysisId,
+  );
   const duplicates = db.all(
     `SELECT sha256, COUNT(*) c FROM files WHERE analysis_id = ? AND sha256 IS NOT NULL GROUP BY sha256 HAVING c > 1 ORDER BY c DESC LIMIT 200`,
-    analysisId
+    analysisId,
   );
   const caseRow = db.get(`SELECT * FROM cases WHERE id = ?`, a.case_id) || {};
   const locations = db.all(`SELECT path,kind FROM locations WHERE analysis_id = ?`, analysisId);
   return {
-    analysis: { ...a, stats: JSON.parse(a.stats_json || "{}"), options: JSON.parse(a.options_json || "{}") },
+    analysis: {
+      ...a,
+      stats: JSON.parse(a.stats_json || "{}"),
+      options: JSON.parse(a.options_json || "{}"),
+    },
     case: caseRow,
     locations,
     byFormat,
@@ -200,29 +290,35 @@ ipcMain.handle("data:summary", (_e, analysisId) => {
   };
 });
 
-ipcMain.handle("data:history", () => {
+handleIpc("data:history", () => {
   const rows = db.all(
     `SELECT a.id, a.started_at, a.finished_at, a.state, a.mode, a.stats_json, c.case_ref, c.evidence_ref, c.analyst
-     FROM analyses a LEFT JOIN cases c ON c.id = a.case_id ORDER BY a.started_at DESC LIMIT 200`
+     FROM analyses a LEFT JOIN cases c ON c.id = a.case_id ORDER BY a.started_at DESC LIMIT 200`,
   );
   return rows.map((r) => ({ ...r, stats: JSON.parse(r.stats_json || "{}") }));
 });
 
-ipcMain.handle("data:logs", (_e, analysisId) =>
-  db.all(`SELECT at,event,detail FROM logs WHERE analysis_id = ? ORDER BY id DESC LIMIT 1000`, analysisId)
+handleIpc("data:logs", (_e, analysisId) =>
+  db.all(
+    `SELECT at,event,detail FROM logs WHERE analysis_id = ? ORDER BY id DESC LIMIT 1000`,
+    analysisId,
+  ),
 );
-ipcMain.handle("data:errors", (_e, analysisId) =>
-  db.all(`SELECT path,type,message,at FROM errors WHERE analysis_id = ? ORDER BY id DESC LIMIT 1000`, analysisId)
+handleIpc("data:errors", (_e, analysisId) =>
+  db.all(
+    `SELECT path,type,message,at FROM errors WHERE analysis_id = ? ORDER BY id DESC LIMIT 1000`,
+    analysisId,
+  ),
 );
 
-ipcMain.handle("config:get", () => {
+handleIpc("config:get", () => {
   const row = db.get(`SELECT value FROM configurations WHERE key = 'defaults'`);
   return row ? JSON.parse(row.value) : DEFAULT_OPTIONS;
 });
-ipcMain.handle("config:set", (_e, value) => {
+handleIpc("config:set", (_e, value) => {
   db.run(
     `INSERT INTO configurations (key,value) VALUES ('defaults',?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-    JSON.stringify(value)
+    JSON.stringify(value),
   );
   return value;
 });
@@ -260,24 +356,32 @@ async function printPdf(html, outFile) {
   }
 }
 
-ipcMain.handle("report:generate", async (_e, params) => {
+handleIpc("report:generate", async (_e, params) => {
   let outDir = params.outDir;
   if (!outDir) {
-    const r = await dialog.showOpenDialog(win, { properties: ["openDirectory", "createDirectory"] });
+    const r = await dialog.showOpenDialog(win, {
+      properties: ["openDirectory", "createDirectory"],
+    });
     if (r.canceled) return { canceled: true };
     outDir = r.filePaths[0];
   }
-  const results = await generateReports(db, params.analysisId, outDir, params.formats || ["html", "csv", "json"], printPdf);
+  const results = await generateReports(
+    db,
+    params.analysisId,
+    outDir,
+    params.formats || ["html", "csv", "json"],
+    printPdf,
+  );
   return { canceled: false, results, outDir };
 });
 
-ipcMain.handle("shell:reveal", (_e, p) => {
+handleIpc("shell:reveal", (_e, p) => {
   shell.showItemInFolder(p);
   return true;
 });
 
 /** Apertura del archivo con la aplicación asociada del sistema (solo lectura del contenido). */
-ipcMain.handle("shell:open", async (_e, p) => {
+handleIpc("shell:open", async (_e, p) => {
   const message = await shell.openPath(p);
   return { ok: !message, message: message || "" };
 });
