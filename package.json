@@ -97,11 +97,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Nutrigone/Analisis-Multimedia-.git"
+    "url": "git+https://github.com/Nutrigone/OpenMedia-Forensics.git"
   },
-  "homepage": "https://github.com/Nutrigone/Analisis-Multimedia-",
+  "homepage": "https://github.com/Nutrigone/OpenMedia-Forensics",
   "bugs": {
-    "url": "https://github.com/Nutrigone/Analisis-Multimedia-/issues"
+    "url": "https://github.com/Nutrigone/OpenMedia-Forensics/issues"
   },
   "version": "1.0.0",
   "description": "Open-source multimedia forensic analysis desktop application"

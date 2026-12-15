@@ -289,7 +289,7 @@ export default function App() {
               </div>
             )}
             <a
-              href="https://github.com/Nutrigone/Analisis-Multimedia-/releases"
+              href="https://github.com/Nutrigone/OpenMedia-Forensics/releases"
 
               title="GitHub Releases"
               className="inline-flex shrink-0 items-center gap-2 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"

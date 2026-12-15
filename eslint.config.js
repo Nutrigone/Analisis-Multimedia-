@@ -7,7 +7,17 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["node_modules/**", "dist/**", "dist-desktop/**", ".output/**", ".vinxi/**"],
+    ignores: [
+      "node_modules/**",
+      "dist/**",
+      "dist-desktop/**",
+      "release/**",
+      "releases/**",
+      "out/**",
+      "Datos/**",
+      ".output/**",
+      ".vinxi/**",
+    ],
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],

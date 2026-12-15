@@ -47,8 +47,8 @@ OpenMedia Forensics is an open-source desktop application designed to assist dig
 
 Requirements: Windows, Node.js 24, npm and Git.
 
-    git clone https://github.com/Nutrigone/Analisis-Multimedia-.git
-    cd Analisis-Multimedia-
+    git clone https://github.com/Nutrigone/OpenMedia-Forensics.git
+    cd OpenMedia-Forensics
     npm ci
     npm run build:desktop
     npm run start:desktop
@@ -110,8 +110,8 @@ OpenMedia Forensics es una aplicación de escritorio de código abierto destinad
 
 ### Instalación
 
-    git clone https://github.com/Nutrigone/Analisis-Multimedia-.git
-    cd Analisis-Multimedia-
+    git clone https://github.com/Nutrigone/OpenMedia-Forensics.git
+    cd OpenMedia-Forensics
     npm ci
     npm run build:desktop
     npm run start:desktop
@@ -140,7 +140,7 @@ Contributions, bug reports and technical feedback are welcome.
 - [Contribution guidelines](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 - [Changelog](CHANGELOG.md)
-- [Issue tracker](https://github.com/Nutrigone/Analisis-Multimedia-/issues)
+- [Issue tracker](https://github.com/Nutrigone/OpenMedia-Forensics/issues)
 
 Never include real forensic evidence or sensitive case information in public contributions.
 
